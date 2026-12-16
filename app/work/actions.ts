@@ -4,7 +4,12 @@ import { redirect } from "next/navigation";
 import { getHiringUser } from "@/lib/hiring/guard";
 import { createAuthClient } from "@/lib/supabase/auth";
 import { inviteEmployee, setStaffRole } from "@/lib/work/directory";
-import { completeOwnTask, createAssignedTask } from "@/lib/work/tasks";
+import {
+  chooseOpenTask,
+  completeOwnTask,
+  createPricedTask,
+  setMissingPrice,
+} from "@/lib/work/tasks";
 
 export type WorkFormState = {
   error: string;
@@ -25,11 +30,39 @@ export async function createTask(
   const user = await getHiringUser();
   if (!user) redirect("/work/sign-in");
 
-  const error = await createAssignedTask(user.id, {
+  const error = await createPricedTask(user.id, {
     title: text(formData.get("title")),
     details: text(formData.get("details")),
-    assigneeId: text(formData.get("assigneeId")),
+    price: text(formData.get("price")),
   });
+  if (error) return { error };
+  redirect("/work");
+}
+
+export async function chooseTask(
+  _state: WorkFormState,
+  formData: FormData,
+): Promise<WorkFormState> {
+  const user = await getHiringUser();
+  if (!user) redirect("/work/sign-in");
+
+  const error = await chooseOpenTask(user.id, text(formData.get("taskId")));
+  if (error) return { error };
+  redirect("/work");
+}
+
+export async function setPrice(
+  _state: WorkFormState,
+  formData: FormData,
+): Promise<WorkFormState> {
+  const user = await getHiringUser();
+  if (!user) redirect("/work/sign-in");
+
+  const error = await setMissingPrice(
+    user.id,
+    text(formData.get("taskId")),
+    text(formData.get("price")),
+  );
   if (error) return { error };
   redirect("/work");
 }

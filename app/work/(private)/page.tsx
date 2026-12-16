@@ -1,6 +1,12 @@
 import Link from "next/link";
 import { completeTask } from "@/app/work/actions";
-import { CreateTaskForm, InviteForm, RoleForm } from "@/app/work/(private)/work-forms";
+import {
+  ChooseTaskButton,
+  CreateTaskForm,
+  InviteForm,
+  RoleForm,
+  SetPriceForm,
+} from "@/app/work/(private)/work-forms";
 import { requireWorkSession } from "@/lib/work/guard";
 import { loadWorkspace, type TaskItem } from "@/lib/work/tasks";
 
@@ -12,8 +18,8 @@ export default async function WorkPage() {
     workspace.kind === "ready" ? workspace.tasks.length : null;
   const intro =
     workspace.kind === "ready" && workspace.isAdmin
-      ? "Create a task and assign it to an employee."
-      : "Tasks assigned to you.";
+      ? "Set a price when you add a task. Employees choose one from the open list."
+      : "Open tasks show what they pay. Choose one.";
 
   return (
     <section className="section-pad" aria-labelledby="tasks-heading">
@@ -69,16 +75,10 @@ export default async function WorkPage() {
         {workspace.kind === "ready" && workspace.isAdmin ? (
           <div className="surface-card mt-10 p-6 sm:p-8">
             <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">
-              Assign a task
+              Add a task
             </h2>
             <div className="mt-6">
-              {workspace.directoryError ? (
-                <p className="text-base leading-7 text-muted" role="alert">
-                  Employees could not be loaded. Try again in a moment.
-                </p>
-              ) : (
-                <CreateTaskForm assignees={workspace.assignees} currentUserId={user.id} />
-              )}
+              <CreateTaskForm />
             </div>
           </div>
         ) : null}
@@ -88,8 +88,8 @@ export default async function WorkPage() {
             <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">No tasks yet</h2>
             <p className="mt-3 text-base leading-7 text-muted">
               {workspace.isAdmin
-                ? "When you assign a task, it will show up here."
-                : "When a task is assigned to you, it will show up here."}
+                ? "When you add a task, it will show up here with its price."
+                : "When a task is open, it will show up here with its price."}
             </p>
           </div>
         ) : null}
@@ -97,7 +97,13 @@ export default async function WorkPage() {
         {workspace.kind === "ready" && workspace.tasks.length > 0 ? (
           <ul className="mt-10 flex list-none flex-col gap-4 p-0">
             {workspace.tasks.map((task) => (
-              <TaskCard key={task.id} task={task} showAssignee={workspace.isAdmin} />
+              <TaskCard
+                key={task.id}
+                task={task}
+                showAssignee={workspace.isAdmin}
+                canChoose={workspace.canChoose}
+                canSetPrice={workspace.isAdmin}
+              />
             ))}
           </ul>
         ) : null}
@@ -155,17 +161,32 @@ export default async function WorkPage() {
   );
 }
 
-function TaskCard({ task, showAssignee }: { task: TaskItem; showAssignee: boolean }) {
+function TaskCard({
+  task,
+  showAssignee,
+  canChoose,
+  canSetPrice,
+}: {
+  task: TaskItem;
+  showAssignee: boolean;
+  canChoose: boolean;
+  canSetPrice: boolean;
+}) {
   return (
     <li>
       <article className="surface-card p-6 sm:p-8">
-        <p
-          className={`font-mono text-xs uppercase tracking-[0.08em] ${
-            task.status === "open" ? "text-accent" : "text-muted"
-          }`}
-        >
-          {task.status === "open" ? "Open" : "Done"}
-        </p>
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <p
+            className={`font-mono text-xs uppercase tracking-[0.08em] ${
+              task.status === "open" ? "text-accent" : "text-muted"
+            }`}
+          >
+            {task.available ? "Open" : task.status === "open" ? "Chosen" : "Done"}
+          </p>
+          <p className="text-2xl font-semibold tracking-[-0.03em] text-ink">
+            {task.priceLabel ?? "Price not set"}
+          </p>
+        </div>
         <h2 className="mt-3 break-words text-2xl font-semibold tracking-[-0.03em] text-ink">
           {task.title}
         </h2>
@@ -174,11 +195,15 @@ function TaskCard({ task, showAssignee }: { task: TaskItem; showAssignee: boolea
         ) : null}
         {showAssignee ? (
           <p className="mt-3 break-all text-base leading-7 text-muted">
-            {task.assigneeEmail ?? "Employee"}
+            {task.available ? "Not chosen yet" : (task.assigneeEmail ?? "Employee")}
             {task.mine ? " · You" : ""}
           </p>
         ) : null}
         <p className="mt-5 text-sm text-ink">{task.createdLabel}</p>
+        {canChoose && task.available && task.priceLabel ? (
+          <ChooseTaskButton taskId={task.id} />
+        ) : null}
+        {canSetPrice && !task.priceLabel ? <SetPriceForm taskId={task.id} /> : null}
         {task.mine && task.status === "open" ? (
           <form className="mt-5" action={completeTask}>
             <input type="hidden" name="taskId" value={task.id} />

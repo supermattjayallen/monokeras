@@ -2,8 +2,10 @@
 
 import { useActionState } from "react";
 import {
+  chooseTask,
   createTask,
   inviteEmployeeAction,
+  setPrice,
   setRoleAction,
   type WorkFormState,
 } from "@/app/work/actions";
@@ -12,13 +14,7 @@ const initialState: WorkFormState = { error: "" };
 const fieldClass =
   "mt-2 w-full rounded-[var(--radius)] border border-border bg-background px-3 py-2 text-base text-ink";
 
-export function CreateTaskForm({
-  assignees,
-  currentUserId,
-}: {
-  assignees: { id: string; email: string }[];
-  currentUserId: string;
-}) {
+export function CreateTaskForm() {
   const [state, action, pending] = useActionState(createTask, initialState);
 
   return (
@@ -50,45 +46,80 @@ export function CreateTaskForm({
         />
       </div>
       <div>
-        <label htmlFor="assigneeId" className="text-sm font-medium text-ink">
-          Assign to
+        <label htmlFor="price" className="text-sm font-medium text-ink">
+          Price
         </label>
-        <select
-          id="assigneeId"
-          name="assigneeId"
+        <input
+          id="price"
+          name="price"
+          type="text"
+          inputMode="decimal"
           required
-          defaultValue=""
+          autoComplete="off"
+          placeholder="150.00"
           className={fieldClass}
-          disabled={assignees.length === 0}
-        >
-          <option value="" disabled>
-            {assignees.length === 0 ? "No employees yet" : "Choose an employee"}
-          </option>
-          {assignees.map((person) => (
-            <option key={person.id} value={person.id}>
-              {person.email}
-              {person.id === currentUserId ? " (you)" : ""}
-            </option>
-          ))}
-        </select>
+        />
       </div>
-      {assignees.length === 0 ? (
-        <p className="text-sm leading-6 text-muted">
-          Invite someone, or set a person&apos;s role to employee, before assigning a task.
-        </p>
-      ) : null}
       {state.error ? (
         <p role="alert" className="text-sm text-ink">
           {state.error}
         </p>
       ) : null}
-      <button
-        type="submit"
-        className="btn btn-primary w-full sm:w-auto"
-        disabled={pending || assignees.length === 0}
-      >
-        {pending ? "Assigning…" : "Assign task"}
+      <button type="submit" className="btn btn-primary w-full sm:w-auto" disabled={pending}>
+        {pending ? "Saving…" : "Add task"}
       </button>
+    </form>
+  );
+}
+
+export function ChooseTaskButton({ taskId }: { taskId: string }) {
+  const [state, action, pending] = useActionState(chooseTask, initialState);
+
+  return (
+    <form className="mt-5" action={action}>
+      <input type="hidden" name="taskId" value={taskId} />
+      {state.error ? (
+        <p role="alert" className="mb-3 text-sm text-ink">
+          {state.error}
+        </p>
+      ) : null}
+      <button type="submit" className="btn btn-primary min-h-10 px-4 py-2 text-sm" disabled={pending}>
+        {pending ? "Choosing…" : "Choose"}
+      </button>
+    </form>
+  );
+}
+
+export function SetPriceForm({ taskId }: { taskId: string }) {
+  const [state, action, pending] = useActionState(setPrice, initialState);
+  const fieldId = `price-${taskId}`;
+
+  return (
+    <form className="mt-5 grid gap-3 sm:grid-cols-[12rem_auto] sm:items-end" action={action}>
+      <input type="hidden" name="taskId" value={taskId} />
+      <div>
+        <label htmlFor={fieldId} className="text-sm font-medium text-ink">
+          Price
+        </label>
+        <input
+          id={fieldId}
+          name="price"
+          type="text"
+          inputMode="decimal"
+          required
+          autoComplete="off"
+          placeholder="150.00"
+          className={fieldClass}
+        />
+      </div>
+      <button type="submit" className="btn btn-secondary min-h-10 px-4 py-2 text-sm" disabled={pending}>
+        {pending ? "Saving…" : "Set price"}
+      </button>
+      {state.error ? (
+        <p role="alert" className="text-sm text-ink sm:col-span-2">
+          {state.error}
+        </p>
+      ) : null}
     </form>
   );
 }
