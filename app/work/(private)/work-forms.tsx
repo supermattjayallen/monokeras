@@ -1,0 +1,163 @@
+"use client";
+
+import { useActionState } from "react";
+import {
+  createTask,
+  inviteEmployeeAction,
+  setRoleAction,
+  type WorkFormState,
+} from "@/app/work/actions";
+
+const initialState: WorkFormState = { error: "" };
+const fieldClass =
+  "mt-2 w-full rounded-[var(--radius)] border border-border bg-background px-3 py-2 text-base text-ink";
+
+export function CreateTaskForm({
+  assignees,
+  currentUserId,
+}: {
+  assignees: { id: string; email: string }[];
+  currentUserId: string;
+}) {
+  const [state, action, pending] = useActionState(createTask, initialState);
+
+  return (
+    <form className="grid gap-5" action={action}>
+      <div>
+        <label htmlFor="title" className="text-sm font-medium text-ink">
+          Title
+        </label>
+        <input
+          id="title"
+          name="title"
+          type="text"
+          required
+          maxLength={200}
+          autoComplete="off"
+          className={fieldClass}
+        />
+      </div>
+      <div>
+        <label htmlFor="details" className="text-sm font-medium text-ink">
+          Details
+        </label>
+        <textarea
+          id="details"
+          name="details"
+          rows={5}
+          maxLength={8000}
+          className={fieldClass}
+        />
+      </div>
+      <div>
+        <label htmlFor="assigneeId" className="text-sm font-medium text-ink">
+          Assign to
+        </label>
+        <select
+          id="assigneeId"
+          name="assigneeId"
+          required
+          defaultValue=""
+          className={fieldClass}
+          disabled={assignees.length === 0}
+        >
+          <option value="" disabled>
+            {assignees.length === 0 ? "No employees yet" : "Choose an employee"}
+          </option>
+          {assignees.map((person) => (
+            <option key={person.id} value={person.id}>
+              {person.email}
+              {person.id === currentUserId ? " (you)" : ""}
+            </option>
+          ))}
+        </select>
+      </div>
+      {assignees.length === 0 ? (
+        <p className="text-sm leading-6 text-muted">
+          Invite someone, or set a person&apos;s role to employee, before assigning a task.
+        </p>
+      ) : null}
+      {state.error ? (
+        <p role="alert" className="text-sm text-ink">
+          {state.error}
+        </p>
+      ) : null}
+      <button
+        type="submit"
+        className="btn btn-primary w-full sm:w-auto"
+        disabled={pending || assignees.length === 0}
+      >
+        {pending ? "Assigning…" : "Assign task"}
+      </button>
+    </form>
+  );
+}
+
+export function InviteForm() {
+  const [state, action, pending] = useActionState(inviteEmployeeAction, initialState);
+
+  return (
+    <form className="grid gap-5" action={action}>
+      <div>
+        <label htmlFor="invite-email" className="text-sm font-medium text-ink">
+          Email
+        </label>
+        <input
+          id="invite-email"
+          name="email"
+          type="email"
+          required
+          autoComplete="off"
+          className={fieldClass}
+        />
+      </div>
+      {state.error ? (
+        <p role="alert" className="text-sm text-ink">
+          {state.error}
+        </p>
+      ) : null}
+      <button type="submit" className="btn btn-primary w-full sm:w-auto" disabled={pending}>
+        {pending ? "Sending…" : "Send invite"}
+      </button>
+    </form>
+  );
+}
+
+export function RoleForm({
+  userId,
+  email,
+  role,
+}: {
+  userId: string;
+  email: string;
+  role: "hiring" | "employee" | "both";
+}) {
+  const [state, action, pending] = useActionState(setRoleAction, initialState);
+  const selectId = `role-${userId}`;
+
+  return (
+    <form className="flex flex-col gap-3 sm:flex-row sm:items-center" action={action}>
+      <input type="hidden" name="userId" value={userId} />
+      <label htmlFor={selectId} className="sr-only">
+        Role for {email}
+      </label>
+      <select id={selectId} name="role" defaultValue={role} className={`${fieldClass} mt-0 sm:w-40`}>
+        <option value="hiring">Hiring</option>
+        <option value="employee">Employee</option>
+        <option value="both">Both</option>
+      </select>
+      <button
+        type="submit"
+        className="btn btn-secondary min-h-10 px-4 py-2 text-sm"
+        disabled={pending}
+      >
+        {pending ? "Saving…" : "Save role"}
+      </button>
+      {state.error ? (
+        <p role="alert" className="text-sm text-ink">
+          {state.error}
+        </p>
+      ) : null}
+    </form>
+  );
+}

@@ -1,0 +1,74 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { getHiringUser } from "@/lib/hiring/guard";
+import { createAuthClient } from "@/lib/supabase/auth";
+import { inviteEmployee, setStaffRole } from "@/lib/work/directory";
+import { completeOwnTask, createAssignedTask } from "@/lib/work/tasks";
+
+export type WorkFormState = {
+  error: string;
+};
+
+export async function signOut() {
+  const supabase = await createAuthClient();
+  if (supabase) {
+    await supabase.auth.signOut();
+  }
+  redirect("/work/sign-in");
+}
+
+export async function createTask(
+  _state: WorkFormState,
+  formData: FormData,
+): Promise<WorkFormState> {
+  const user = await getHiringUser();
+  if (!user) redirect("/work/sign-in");
+
+  const error = await createAssignedTask(user.id, {
+    title: text(formData.get("title")),
+    details: text(formData.get("details")),
+    assigneeId: text(formData.get("assigneeId")),
+  });
+  if (error) return { error };
+  redirect("/work");
+}
+
+export async function completeTask(formData: FormData) {
+  const user = await getHiringUser();
+  if (!user) redirect("/work/sign-in");
+  await completeOwnTask(user.id, text(formData.get("taskId")));
+  redirect("/work");
+}
+
+export async function inviteEmployeeAction(
+  _state: WorkFormState,
+  formData: FormData,
+): Promise<WorkFormState> {
+  const user = await getHiringUser();
+  if (!user) redirect("/work/sign-in");
+
+  const error = await inviteEmployee(user.id, text(formData.get("email")));
+  if (error) return { error };
+  redirect("/work");
+}
+
+export async function setRoleAction(
+  _state: WorkFormState,
+  formData: FormData,
+): Promise<WorkFormState> {
+  const user = await getHiringUser();
+  if (!user) redirect("/work/sign-in");
+
+  const error = await setStaffRole(
+    user.id,
+    text(formData.get("userId")),
+    text(formData.get("role")),
+  );
+  if (error) return { error };
+  redirect("/work");
+}
+
+function text(value: FormDataEntryValue | null): string {
+  return typeof value === "string" ? value.trim() : "";
+}

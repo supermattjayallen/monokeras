@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { supabaseServiceRoleKey, supabaseUrl } from "@/lib/supabase/env";
 
 /**
- * Bypasses row level security. Call only after `requireHiringUser()` succeeds.
+ * Bypasses row level security. Call only from server code after an auth check.
  * Never import this from a Client Component.
  */
 export function createServiceClient() {

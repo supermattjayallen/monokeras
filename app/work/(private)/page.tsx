@@ -1,0 +1,193 @@
+import Link from "next/link";
+import { completeTask } from "@/app/work/actions";
+import { CreateTaskForm, InviteForm, RoleForm } from "@/app/work/(private)/work-forms";
+import { requireWorkSession } from "@/lib/work/guard";
+import { loadWorkspace, type TaskItem } from "@/lib/work/tasks";
+
+export default async function WorkPage() {
+  const user = await requireWorkSession();
+  const workspace = await loadWorkspace(user.id);
+
+  const count =
+    workspace.kind === "ready" ? workspace.tasks.length : null;
+  const intro =
+    workspace.kind === "ready" && workspace.isAdmin
+      ? "Create a task and assign it to an employee."
+      : "Tasks assigned to you.";
+
+  return (
+    <section className="section-pad" aria-labelledby="tasks-heading">
+      <div className="site-shell">
+        <p className="eyebrow mb-4">Work</p>
+        <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
+          <div className="max-w-2xl">
+            <h1
+              id="tasks-heading"
+              className="text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl"
+            >
+              Tasks
+            </h1>
+            {workspace.kind === "ready" ? (
+              <p className="mt-4 text-base leading-7 text-muted sm:text-lg">{intro}</p>
+            ) : null}
+          </div>
+          {count !== null ? (
+            <p className="font-mono text-sm uppercase tracking-[0.08em] text-accent">
+              {count} {count === 1 ? "task" : "tasks"}
+            </p>
+          ) : null}
+        </div>
+
+        {workspace.kind === "unavailable" ? (
+          <div className="surface-card mt-10 p-6 sm:p-8" role="alert">
+            <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">
+              Tasks are unavailable right now
+            </h2>
+            <p className="mt-3 text-base leading-7 text-muted">Try again in a moment.</p>
+          </div>
+        ) : null}
+
+        {workspace.kind === "denied" ? (
+          <div className="surface-card mt-10 p-6 sm:p-8">
+            <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">
+              This workspace is for employees
+            </h2>
+            <p className="mt-3 text-base leading-7 text-muted">
+              Your account does not include employee tasks.
+            </p>
+            <p className="mt-5">
+              <Link
+                href="/hiring"
+                className="text-sm font-medium text-ink-soft no-underline hover:text-ink"
+              >
+                Open the hiring workspace
+              </Link>
+            </p>
+          </div>
+        ) : null}
+
+        {workspace.kind === "ready" && workspace.isAdmin ? (
+          <div className="surface-card mt-10 p-6 sm:p-8">
+            <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">
+              Assign a task
+            </h2>
+            <div className="mt-6">
+              {workspace.directoryError ? (
+                <p className="text-base leading-7 text-muted" role="alert">
+                  Employees could not be loaded. Try again in a moment.
+                </p>
+              ) : (
+                <CreateTaskForm assignees={workspace.assignees} currentUserId={user.id} />
+              )}
+            </div>
+          </div>
+        ) : null}
+
+        {workspace.kind === "ready" && workspace.tasks.length === 0 ? (
+          <div className="surface-card mt-10 p-6 sm:p-8">
+            <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">No tasks yet</h2>
+            <p className="mt-3 text-base leading-7 text-muted">
+              {workspace.isAdmin
+                ? "When you assign a task, it will show up here."
+                : "When a task is assigned to you, it will show up here."}
+            </p>
+          </div>
+        ) : null}
+
+        {workspace.kind === "ready" && workspace.tasks.length > 0 ? (
+          <ul className="mt-10 flex list-none flex-col gap-4 p-0">
+            {workspace.tasks.map((task) => (
+              <TaskCard key={task.id} task={task} showAssignee={workspace.isAdmin} />
+            ))}
+          </ul>
+        ) : null}
+
+        {workspace.kind === "ready" && workspace.isAdmin ? (
+          <div className="mt-10 grid gap-4">
+            <div className="surface-card p-6 sm:p-8">
+              <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">
+                Invite an employee
+              </h2>
+              <p className="mt-3 text-base leading-7 text-muted">
+                They get an email link and choose a password. A new invite is an employee.
+              </p>
+              <div className="mt-6 max-w-md">
+                <InviteForm />
+              </div>
+            </div>
+
+            <div className="surface-card p-6 sm:p-8">
+              <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">People</h2>
+              {workspace.directoryError ? (
+                <p className="mt-3 text-base leading-7 text-muted" role="alert">
+                  People could not be loaded.
+                </p>
+              ) : workspace.people.length === 0 ? (
+                <p className="mt-3 text-base leading-7 text-muted">No accounts yet.</p>
+              ) : (
+                <ul className="mt-4 flex list-none flex-col gap-0 divide-y divide-border p-0">
+                  {workspace.people.map((person) => (
+                    <li
+                      key={person.id}
+                      className="flex flex-col gap-4 py-5 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0">
+                        <p className="break-all text-base text-ink">
+                          {person.email}
+                          {person.id === user.id ? " (you)" : ""}
+                        </p>
+                        {person.isAdmin ? (
+                          <p className="mt-1 font-mono text-xs uppercase tracking-[0.08em] text-accent">
+                            Admin
+                          </p>
+                        ) : null}
+                      </div>
+                      <RoleForm userId={person.id} email={person.email} role={person.role} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+function TaskCard({ task, showAssignee }: { task: TaskItem; showAssignee: boolean }) {
+  return (
+    <li>
+      <article className="surface-card p-6 sm:p-8">
+        <p
+          className={`font-mono text-xs uppercase tracking-[0.08em] ${
+            task.status === "open" ? "text-accent" : "text-muted"
+          }`}
+        >
+          {task.status === "open" ? "Open" : "Done"}
+        </p>
+        <h2 className="mt-3 break-words text-2xl font-semibold tracking-[-0.03em] text-ink">
+          {task.title}
+        </h2>
+        {task.details ? (
+          <p className="mt-3 whitespace-pre-wrap text-base leading-7 text-muted">{task.details}</p>
+        ) : null}
+        {showAssignee ? (
+          <p className="mt-3 break-all text-base leading-7 text-muted">
+            {task.assigneeEmail ?? "Employee"}
+            {task.mine ? " · You" : ""}
+          </p>
+        ) : null}
+        <p className="mt-5 text-sm text-ink">{task.createdLabel}</p>
+        {task.mine && task.status === "open" ? (
+          <form className="mt-5" action={completeTask}>
+            <input type="hidden" name="taskId" value={task.id} />
+            <button type="submit" className="btn btn-secondary min-h-10 px-4 py-2 text-sm">
+              Mark done
+            </button>
+          </form>
+        ) : null}
+      </article>
+    </li>
+  );
+}

@@ -3,8 +3,10 @@ import { NextResponse, type NextRequest } from "next/server";
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
-  const signIn =
-    path === "/hiring/sign-in" || path.startsWith("/hiring/sign-in/");
+  const work = path === "/work" || path.startsWith("/work/");
+  const signInPath = work ? "/work/sign-in" : "/hiring/sign-in";
+  const homePath = work ? "/work" : "/hiring";
+  const signIn = path === signInPath || path.startsWith(`${signInPath}/`);
   const pending: {
     name: string;
     value: string;
@@ -17,7 +19,7 @@ export async function proxy(request: NextRequest) {
   const anonKey = process.env.SUPABASE_ANON_KEY;
   if (!url || !anonKey) {
     if (signIn) return finish(response);
-    return finish(NextResponse.redirect(new URL("/hiring/sign-in", request.url)));
+    return finish(NextResponse.redirect(new URL(signInPath, request.url)));
   }
 
   const apply = (target: NextResponse) => {
@@ -65,11 +67,11 @@ export async function proxy(request: NextRequest) {
   const setup = request.nextUrl.searchParams.get("setup");
 
   if (!user && !signIn) {
-    return apply(NextResponse.redirect(new URL("/hiring/sign-in", request.url)));
+    return apply(NextResponse.redirect(new URL(signInPath, request.url)));
   }
 
   if (user && signIn && setup !== "password" && request.method === "GET") {
-    return apply(NextResponse.redirect(new URL("/hiring", request.url)));
+    return apply(NextResponse.redirect(new URL(homePath, request.url)));
   }
 
   return apply(response);
@@ -85,5 +87,5 @@ function finish(response: NextResponse) {
 }
 
 export const config = {
-  matcher: ["/hiring", "/hiring/:path*"],
+  matcher: ["/hiring", "/hiring/:path*", "/work", "/work/:path*"],
 };
