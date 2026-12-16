@@ -21,8 +21,15 @@ export type TaskItem = {
   priceLabel: string | null;
   hourEntries: HourEntry[];
   hoursTotalLabel: string | null;
+  paid: boolean;
+  assigned: boolean;
   mine: boolean;
   available: boolean;
+};
+
+export type UnpaidTotal = {
+  money: string;
+  hoursLabel: string | null;
 };
 
 export type Workspace =
@@ -33,6 +40,7 @@ export type Workspace =
       isAdmin: boolean;
       canChoose: boolean;
       tasks: TaskItem[];
+      unpaid: UnpaidTotal | null;
       people: DirectoryPerson[];
       directoryError: boolean;
     };
@@ -52,7 +60,7 @@ export async function loadWorkspace(actorId: string): Promise<Workspace> {
 
   let query = supabase
     .from("tasks")
-    .select("id, title, details, assignee_id, status, created_at, price, billing")
+    .select("id, title, details, assignee_id, status, created_at, price, billing, paid_at")
     .order("created_at", { ascending: false });
   if (!isAdmin) {
     query = query.or(
@@ -85,6 +93,24 @@ export async function loadWorkspace(actorId: string): Promise<Workspace> {
   const hours = await loadHours(supabase, timesheetIds, isAdmin ? null : actorId);
   if (!hours) return { kind: "unavailable" };
 
+  let fixedCents = 0;
+  let hourCents = 0;
+  for (const task of drafts) {
+    if (!task.mine) continue;
+    if (task.billing === "fixed" && task.priceAmount !== null && !task.paid) {
+      fixedCents += toCents(task.priceAmount);
+    }
+    if (task.billing === "timesheet") {
+      for (const entry of hours.get(task.id) ?? []) hourCents += toCents(entry.amount);
+    }
+  }
+  const unpaid = canChoose
+    ? {
+        money: formatPrice(fixedCents / 100),
+        hoursLabel: hourCents > 0 ? formatHours(hourCents / 100) : null,
+      }
+    : null;
+
   const tasks = drafts.sort(byChoiceOrder).map((task) => {
     const showSheet = task.billing === "timesheet" && (task.mine || isAdmin);
     const entries = showSheet ? (hours.get(task.id) ?? []) : [];
@@ -103,12 +129,14 @@ export async function loadWorkspace(actorId: string): Promise<Workspace> {
         label: `${formatHours(entry.amount)} · ${formatWhen(entry.createdAt)}`,
       })),
       hoursTotalLabel: entries.length > 0 ? formatHours(total) : null,
+      paid: task.paid,
+      assigned: task.assigned,
       mine: task.mine,
       available: task.available,
     };
   });
 
-  return { kind: "ready", isAdmin, canChoose, tasks, people, directoryError };
+  return { kind: "ready", isAdmin, canChoose, tasks, unpaid, people, directoryError };
 }
 
 export async function createWorkTask(
@@ -266,6 +294,29 @@ export async function clearTaskTimesheet(
   return null;
 }
 
+export async function markTaskPaid(actorId: string, taskId: string): Promise<string | null> {
+  const access = await readStaffAccess(actorId);
+  if (access === "unavailable") return "Tasks are unavailable right now.";
+  if (!access?.isAdmin) return "You cannot mark a task paid.";
+  if (!isUuid(taskId)) return "That task was not found.";
+
+  const supabase = createServiceClient();
+  if (!supabase) return "Tasks are unavailable right now.";
+
+  const { data, error } = await supabase
+    .from("tasks")
+    .update({ paid_at: new Date().toISOString(), paid_by: actorId })
+    .eq("id", taskId)
+    .eq("billing", "fixed")
+    .not("price", "is", null)
+    .not("assignee_id", "is", null)
+    .is("paid_at", null)
+    .select("id");
+  if (error) return "That task could not be marked paid.";
+  if (!data || data.length === 0) return "That task cannot be marked paid.";
+  return null;
+}
+
 export async function completeOwnTask(actorId: string, taskId: string): Promise<void> {
   if (!isUuid(taskId)) return;
   const supabase = createServiceClient();
@@ -292,6 +343,8 @@ type DraftTask = {
   billing: TaskBilling;
   priceAmount: number | null;
   priceLabel: string | null;
+  paid: boolean;
+  assigned: boolean;
   mine: boolean;
   available: boolean;
 };
@@ -326,6 +379,8 @@ function toTask(
     billing,
     priceAmount,
     priceLabel: priceAmount === null ? null : formatPrice(priceAmount),
+    paid: typeof record.paid_at === "string" && record.paid_at.length > 0,
+    assigned: assigneeId !== null,
     mine: assigneeId === actorId,
     available,
   };
@@ -405,6 +460,10 @@ function readPrice(value: unknown): number | null {
     if (Number.isFinite(amount)) return amount;
   }
   return null;
+}
+
+function toCents(amount: number): number {
+  return Math.round(amount * 100);
 }
 
 function formatHours(amount: number): string {

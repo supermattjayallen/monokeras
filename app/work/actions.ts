@@ -10,6 +10,7 @@ import {
   clearTaskTimesheet,
   completeOwnTask,
   createWorkTask,
+  markTaskPaid,
   setMissingPrice,
 } from "@/lib/work/tasks";
 
@@ -94,6 +95,18 @@ export async function clearTimesheet(
   if (!user) redirect("/work/sign-in");
 
   const error = await clearTaskTimesheet(user.id, text(formData.get("taskId")));
+  if (error) return { error };
+  redirect("/work");
+}
+
+export async function markPaid(
+  _state: WorkFormState,
+  formData: FormData,
+): Promise<WorkFormState> {
+  const user = await getHiringUser();
+  if (!user) redirect("/work/sign-in");
+
+  const error = await markTaskPaid(user.id, text(formData.get("taskId")));
   if (error) return { error };
   redirect("/work");
 }

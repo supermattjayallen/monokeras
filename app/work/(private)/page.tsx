@@ -5,6 +5,7 @@ import {
   ChooseTaskButton,
   ClearTimesheetButton,
   CreateTaskForm,
+  MarkPaidButton,
   InviteForm,
   RoleForm,
   SetPriceForm,
@@ -74,6 +75,26 @@ export default async function WorkPage() {
           </div>
         ) : null}
 
+        {workspace.kind === "ready" && workspace.unpaid ? (
+          <div className="surface-card mt-10 p-6 sm:p-8">
+            <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">
+              Your unpaid total
+            </h2>
+            <p className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-ink">
+              {workspace.unpaid.money}
+            </p>
+            {workspace.unpaid.hoursLabel ? (
+              <p className="mt-1 text-xl font-semibold tracking-[-0.03em] text-ink">
+                {workspace.unpaid.hoursLabel}
+              </p>
+            ) : null}
+            <p className="mt-3 text-base leading-7 text-muted">
+              Fixed-price tasks assigned to you that are not yet paid, plus timesheet hours not
+              yet cleared.
+            </p>
+          </div>
+        ) : null}
+
         {workspace.kind === "ready" && workspace.isAdmin ? (
           <div className="surface-card mt-10 p-6 sm:p-8">
             <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">
@@ -106,6 +127,7 @@ export default async function WorkPage() {
                 canChoose={workspace.canChoose}
                 canSetPrice={workspace.isAdmin}
                 canClear={workspace.isAdmin}
+                canMarkPaid={workspace.isAdmin}
               />
             ))}
           </ul>
@@ -170,12 +192,14 @@ function TaskCard({
   canChoose,
   canSetPrice,
   canClear,
+  canMarkPaid,
 }: {
   task: TaskItem;
   showAssignee: boolean;
   canChoose: boolean;
   canSetPrice: boolean;
   canClear: boolean;
+  canMarkPaid: boolean;
 }) {
   return (
     <li>
@@ -234,6 +258,13 @@ function TaskCard({
         ) : null}
         {canSetPrice && task.billing === "fixed" && !task.priceLabel ? (
           <SetPriceForm taskId={task.id} />
+        ) : null}
+        {canMarkPaid &&
+        task.billing === "fixed" &&
+        task.assigned &&
+        task.priceLabel &&
+        !task.paid ? (
+          <MarkPaidButton taskId={task.id} />
         ) : null}
         {task.mine && task.status === "open" ? (
           <form className="mt-5" action={completeTask}>

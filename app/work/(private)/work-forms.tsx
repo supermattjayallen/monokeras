@@ -6,6 +6,7 @@ import {
   chooseTask,
   clearTimesheet,
   createTask,
+  markPaid,
   inviteEmployeeAction,
   setPrice,
   setRoleAction,
@@ -114,6 +115,32 @@ export function ClearTimesheetButton({ taskId }: { taskId: string }) {
       ) : null}
       <button type="submit" className="btn btn-secondary min-h-10 px-4 py-2 text-sm" disabled={pending}>
         {pending ? "Clearing…" : "Clear timesheet"}
+      </button>
+    </form>
+  );
+}
+
+export function MarkPaidButton({ taskId }: { taskId: string }) {
+  const [state, action, pending] = useActionState(markPaid, initialState);
+
+  return (
+    <form
+      className="mt-5"
+      action={action}
+      onSubmit={(event) => {
+        if (!window.confirm("Mark this fixed-price task as paid?")) {
+          event.preventDefault();
+        }
+      }}
+    >
+      <input type="hidden" name="taskId" value={taskId} />
+      {state.error ? (
+        <p role="alert" className="mb-3 text-sm text-ink">
+          {state.error}
+        </p>
+      ) : null}
+      <button type="submit" className="btn btn-secondary min-h-10 px-4 py-2 text-sm" disabled={pending}>
+        {pending ? "Saving…" : "Mark paid"}
       </button>
     </form>
   );
