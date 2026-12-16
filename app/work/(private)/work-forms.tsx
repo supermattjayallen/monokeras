@@ -9,6 +9,7 @@ import {
   markPaid,
   inviteEmployeeAction,
   setPrice,
+  setRate,
   setRoleAction,
   type WorkFormState,
 } from "@/app/work/actions";
@@ -65,7 +66,23 @@ export function CreateTaskForm() {
           className={fieldClass}
         />
       </div>
-      {timesheet ? null : (
+      {timesheet ? (
+        <div>
+          <label htmlFor="rate" className="text-sm font-medium text-ink">
+            Hourly rate
+          </label>
+          <input
+            id="rate"
+            name="rate"
+            type="text"
+            inputMode="decimal"
+            required
+            autoComplete="off"
+            placeholder="25.00"
+            className={fieldClass}
+          />
+        </div>
+      ) : (
         <div>
           <label htmlFor="price" className="text-sm font-medium text-ink">
             Price
@@ -170,6 +187,40 @@ export function AddHoursForm({ taskId }: { taskId: string }) {
       </div>
       <button type="submit" className="btn btn-primary min-h-10 px-4 py-2 text-sm" disabled={pending}>
         {pending ? "Adding…" : "Add hours"}
+      </button>
+      {state.error ? (
+        <p role="alert" className="text-sm text-ink sm:col-span-2">
+          {state.error}
+        </p>
+      ) : null}
+    </form>
+  );
+}
+
+export function SetRateForm({ taskId }: { taskId: string }) {
+  const [state, action, pending] = useActionState(setRate, initialState);
+  const fieldId = `rate-${taskId}`;
+
+  return (
+    <form className="mt-4 grid gap-3 sm:grid-cols-[12rem_auto] sm:items-end" action={action}>
+      <input type="hidden" name="taskId" value={taskId} />
+      <div>
+        <label htmlFor={fieldId} className="text-sm font-medium text-ink">
+          Hourly rate
+        </label>
+        <input
+          id={fieldId}
+          name="rate"
+          type="text"
+          inputMode="decimal"
+          required
+          autoComplete="off"
+          placeholder="25.00"
+          className={fieldClass}
+        />
+      </div>
+      <button type="submit" className="btn btn-secondary min-h-10 px-4 py-2 text-sm" disabled={pending}>
+        {pending ? "Saving…" : "Set rate"}
       </button>
       {state.error ? (
         <p role="alert" className="text-sm text-ink sm:col-span-2">

@@ -9,6 +9,7 @@ import {
   InviteForm,
   RoleForm,
   SetPriceForm,
+  SetRateForm,
 } from "@/app/work/(private)/work-forms";
 import { requireWorkSession } from "@/lib/work/guard";
 import { loadWorkspace, type TaskItem } from "@/lib/work/tasks";
@@ -21,8 +22,8 @@ export default async function WorkPage() {
     workspace.kind === "ready" ? workspace.tasks.length : null;
   const intro =
     workspace.kind === "ready" && workspace.isAdmin
-      ? "Choose a fixed price or a timesheet when you add a task."
-      : "A fixed price shows what the task pays. On a timesheet, you add hours.";
+      ? "Set a fixed price or an hourly rate when you add a task."
+      : "A fixed price shows what the task pays. A timesheet pays an hourly rate, and you add hours.";
 
   return (
     <section className="section-pad" aria-labelledby="tasks-heading">
@@ -83,14 +84,9 @@ export default async function WorkPage() {
             <p className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-ink">
               {workspace.unpaid.money}
             </p>
-            {workspace.unpaid.hoursLabel ? (
-              <p className="mt-1 text-xl font-semibold tracking-[-0.03em] text-ink">
-                {workspace.unpaid.hoursLabel}
-              </p>
-            ) : null}
             <p className="mt-3 text-base leading-7 text-muted">
-              Fixed-price tasks assigned to you that are not yet paid, plus timesheet hours not
-              yet cleared.
+              Fixed prices not yet paid, plus uncleared hours multiplied by each timesheet’s
+              hourly rate. Hours on a timesheet with no rate are not included.
             </p>
           </div>
         ) : null}
@@ -112,7 +108,7 @@ export default async function WorkPage() {
             <p className="mt-3 text-base leading-7 text-muted">
               {workspace.isAdmin
                 ? "When you add a task, it will show up here as a fixed price or a timesheet."
-                : "When a task is open, a fixed price shows what it pays. A timesheet is where you add hours."}
+                : "When a task is open, a fixed price shows what it pays. A timesheet shows its hourly rate, and you add hours."}
             </p>
           </div>
         ) : null}
@@ -216,7 +212,7 @@ function TaskCard({
           </p>
           <p className="text-2xl font-semibold tracking-[-0.03em] text-ink">
             {task.billing === "timesheet"
-              ? (task.hoursTotalLabel ?? "Timesheet")
+              ? (task.rateLabel ?? "Rate not set")
               : (task.priceLabel ?? "Price not set")}
           </p>
         </div>
@@ -236,6 +232,10 @@ function TaskCard({
         {task.billing === "timesheet" && (task.mine || showAssignee) ? (
           <div className="mt-5">
             <h3 className="text-sm font-medium text-ink">Timesheet</h3>
+            {task.hoursTotalLabel ? (
+              <p className="mt-2 text-base text-ink">{task.hoursTotalLabel}</p>
+            ) : null}
+            {canSetPrice && !task.rateLabel ? <SetRateForm taskId={task.id} /> : null}
             {task.hourEntries.length === 0 ? (
               <p className="mt-2 text-base leading-7 text-muted">No hours yet.</p>
             ) : (

@@ -12,6 +12,7 @@ import {
   createWorkTask,
   markTaskPaid,
   setMissingPrice,
+  setMissingRate,
 } from "@/lib/work/tasks";
 
 export type WorkFormState = {
@@ -38,6 +39,7 @@ export async function createTask(
     details: text(formData.get("details")),
     billing: text(formData.get("billing")),
     price: text(formData.get("price")),
+    rate: text(formData.get("rate")),
   });
   if (error) return { error };
   redirect("/work");
@@ -66,6 +68,22 @@ export async function setPrice(
     user.id,
     text(formData.get("taskId")),
     text(formData.get("price")),
+  );
+  if (error) return { error };
+  redirect("/work");
+}
+
+export async function setRate(
+  _state: WorkFormState,
+  formData: FormData,
+): Promise<WorkFormState> {
+  const user = await getHiringUser();
+  if (!user) redirect("/work/sign-in");
+
+  const error = await setMissingRate(
+    user.id,
+    text(formData.get("taskId")),
+    text(formData.get("rate")),
   );
   if (error) return { error };
   redirect("/work");

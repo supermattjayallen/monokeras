@@ -19,6 +19,7 @@ export type TaskItem = {
   createdLabel: string;
   billing: TaskBilling;
   priceLabel: string | null;
+  rateLabel: string | null;
   hourEntries: HourEntry[];
   hoursTotalLabel: string | null;
   paid: boolean;
@@ -29,7 +30,6 @@ export type TaskItem = {
 
 export type UnpaidTotal = {
   money: string;
-  hoursLabel: string | null;
 };
 
 export type Workspace =
@@ -60,7 +60,9 @@ export async function loadWorkspace(actorId: string): Promise<Workspace> {
 
   let query = supabase
     .from("tasks")
-    .select("id, title, details, assignee_id, status, created_at, price, billing, paid_at")
+    .select(
+      "id, title, details, assignee_id, status, created_at, price, billing, paid_at, hourly_rate",
+    )
     .order("created_at", { ascending: false });
   if (!isAdmin) {
     query = query.or(
@@ -93,23 +95,19 @@ export async function loadWorkspace(actorId: string): Promise<Workspace> {
   const hours = await loadHours(supabase, timesheetIds, isAdmin ? null : actorId);
   if (!hours) return { kind: "unavailable" };
 
-  let fixedCents = 0;
-  let hourCents = 0;
+  let unpaidCents = 0;
   for (const task of drafts) {
     if (!task.mine) continue;
     if (task.billing === "fixed" && task.priceAmount !== null && !task.paid) {
-      fixedCents += toCents(task.priceAmount);
+      unpaidCents += toCents(task.priceAmount);
     }
-    if (task.billing === "timesheet") {
-      for (const entry of hours.get(task.id) ?? []) hourCents += toCents(entry.amount);
+    if (task.billing === "timesheet" && task.rateAmount !== null) {
+      for (const entry of hours.get(task.id) ?? []) {
+        unpaidCents += lineCents(entry.amount, task.rateAmount);
+      }
     }
   }
-  const unpaid = canChoose
-    ? {
-        money: formatPrice(fixedCents / 100),
-        hoursLabel: hourCents > 0 ? formatHours(hourCents / 100) : null,
-      }
-    : null;
+  const unpaid = canChoose ? { money: formatPrice(unpaidCents / 100) } : null;
 
   const tasks = drafts.sort(byChoiceOrder).map((task) => {
     const showSheet = task.billing === "timesheet" && (task.mine || isAdmin);
@@ -124,6 +122,7 @@ export async function loadWorkspace(actorId: string): Promise<Workspace> {
       createdLabel: task.createdLabel,
       billing: task.billing,
       priceLabel: task.billing === "fixed" ? task.priceLabel : null,
+      rateLabel: task.billing === "timesheet" ? task.rateLabel : null,
       hourEntries: entries.map((entry) => ({
         id: entry.id,
         label: `${formatHours(entry.amount)} · ${formatWhen(entry.createdAt)}`,
@@ -141,7 +140,7 @@ export async function loadWorkspace(actorId: string): Promise<Workspace> {
 
 export async function createWorkTask(
   actorId: string,
-  input: { title: string; details: string; billing: string; price: string },
+  input: { title: string; details: string; billing: string; price: string; rate: string },
 ): Promise<string | null> {
   const access = await readStaffAccess(actorId);
   if (access === "unavailable") return "Tasks are unavailable right now.";
@@ -155,8 +154,12 @@ export async function createWorkTask(
   if (!billing) return "Choose a fixed price or a timesheet.";
 
   const price = billing === "fixed" ? parsePrice(input.price) : null;
+  const hourlyRate = billing === "timesheet" ? parsePrice(input.rate) : null;
   if (billing === "fixed" && price === null) {
     return "Enter a price in dollars, such as 150 or 150.00.";
+  }
+  if (billing === "timesheet" && hourlyRate === null) {
+    return "Enter an hourly rate in dollars, such as 25 or 25.00.";
   }
 
   const supabase = createServiceClient();
@@ -167,6 +170,7 @@ export async function createWorkTask(
     details,
     billing,
     price,
+    hourly_rate: hourlyRate,
     assignee_id: null,
     created_by: actorId,
     status: "open",
@@ -226,6 +230,34 @@ export async function setMissingPrice(
     .select("id");
   if (error) return "The price could not be saved.";
   if (!data || data.length === 0) return "That task already has a price.";
+  return null;
+}
+
+export async function setMissingRate(
+  actorId: string,
+  taskId: string,
+  rateText: string,
+): Promise<string | null> {
+  const access = await readStaffAccess(actorId);
+  if (access === "unavailable") return "Tasks are unavailable right now.";
+  if (!access?.isAdmin) return "You cannot set an hourly rate.";
+  if (!isUuid(taskId)) return "That task was not found.";
+
+  const hourlyRate = parsePrice(rateText);
+  if (hourlyRate === null) return "Enter an hourly rate in dollars, such as 25 or 25.00.";
+
+  const supabase = createServiceClient();
+  if (!supabase) return "Tasks are unavailable right now.";
+
+  const { data, error } = await supabase
+    .from("tasks")
+    .update({ hourly_rate: hourlyRate })
+    .eq("id", taskId)
+    .eq("billing", "timesheet")
+    .is("hourly_rate", null)
+    .select("id");
+  if (error) return "The hourly rate could not be saved.";
+  if (!data || data.length === 0) return "That task already has an hourly rate.";
   return null;
 }
 
@@ -343,6 +375,8 @@ type DraftTask = {
   billing: TaskBilling;
   priceAmount: number | null;
   priceLabel: string | null;
+  rateAmount: number | null;
+  rateLabel: string | null;
   paid: boolean;
   assigned: boolean;
   mine: boolean;
@@ -364,6 +398,7 @@ function toTask(
   const createdAt = typeof record.created_at === "string" ? record.created_at : "";
   const status = record.status === "done" ? "done" : record.status === "open" ? "open" : null;
   const priceAmount = readPrice(record.price);
+  const rateAmount = readPrice(record.hourly_rate);
   const billing: TaskBilling = record.billing === "timesheet" ? "timesheet" : "fixed";
   if (!id || !title || !createdAt || !status) return null;
   if (record.billing !== "fixed" && record.billing !== "timesheet") return null;
@@ -379,6 +414,8 @@ function toTask(
     billing,
     priceAmount,
     priceLabel: priceAmount === null ? null : formatPrice(priceAmount),
+    rateAmount,
+    rateLabel: rateAmount === null ? null : `${formatPrice(rateAmount)}/hr`,
     paid: typeof record.paid_at === "string" && record.paid_at.length > 0,
     assigned: assigneeId !== null,
     mine: assigneeId === actorId,
@@ -424,8 +461,8 @@ function byChoiceOrder(a: DraftTask, b: DraftTask): number {
   const order = rank(a) - rank(b);
   if (order !== 0) return order;
   if (a.available && b.available) {
-    const left = a.priceAmount ?? -1;
-    const right = b.priceAmount ?? -1;
+    const left = payAmount(a) ?? -1;
+    const right = payAmount(b) ?? -1;
     if (left !== right) return right - left;
   }
   if (a.createdAt === b.createdAt) return 0;
@@ -464,6 +501,14 @@ function readPrice(value: unknown): number | null {
 
 function toCents(amount: number): number {
   return Math.round(amount * 100);
+}
+
+function lineCents(hours: number, rate: number): number {
+  return Math.round(hours * rate * 100);
+}
+
+function payAmount(task: DraftTask): number | null {
+  return task.billing === "timesheet" ? task.rateAmount : task.priceAmount;
 }
 
 function formatHours(amount: number): string {
