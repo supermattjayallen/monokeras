@@ -3,6 +3,7 @@ import { completeTask } from "@/app/work/actions";
 import {
   AddHoursForm,
   ChooseTaskButton,
+  ClearTimesheetButton,
   CreateTaskForm,
   InviteForm,
   RoleForm,
@@ -104,6 +105,7 @@ export default async function WorkPage() {
                 showAssignee={workspace.isAdmin}
                 canChoose={workspace.canChoose}
                 canSetPrice={workspace.isAdmin}
+                canClear={workspace.isAdmin}
               />
             ))}
           </ul>
@@ -167,11 +169,13 @@ function TaskCard({
   showAssignee,
   canChoose,
   canSetPrice,
+  canClear,
 }: {
   task: TaskItem;
   showAssignee: boolean;
   canChoose: boolean;
   canSetPrice: boolean;
+  canClear: boolean;
 }) {
   return (
     <li>
@@ -219,7 +223,19 @@ function TaskCard({
                 ))}
               </ul>
             )}
+            {task.paymentNotes.length > 0 ? (
+              <ul className="mt-3 flex list-none flex-col gap-1 p-0">
+                {task.paymentNotes.map((note) => (
+                  <li key={note.id} className="text-sm text-ink">
+                    {note.label}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {task.mine && task.status === "open" ? <AddHoursForm taskId={task.id} /> : null}
+            {canClear && task.hourEntries.length > 0 ? (
+              <ClearTimesheetButton taskId={task.id} />
+            ) : null}
           </div>
         ) : null}
         {canChoose && task.available && (task.billing === "timesheet" || task.priceLabel) ? (

@@ -7,6 +7,7 @@ import { inviteEmployee, setStaffRole } from "@/lib/work/directory";
 import {
   addTaskHours,
   chooseOpenTask,
+  clearTaskTimesheet,
   completeOwnTask,
   createWorkTask,
   setMissingPrice,
@@ -81,6 +82,18 @@ export async function addHours(
     text(formData.get("taskId")),
     text(formData.get("hours")),
   );
+  if (error) return { error };
+  redirect("/work");
+}
+
+export async function clearTimesheet(
+  _state: WorkFormState,
+  formData: FormData,
+): Promise<WorkFormState> {
+  const user = await getHiringUser();
+  if (!user) redirect("/work/sign-in");
+
+  const error = await clearTaskTimesheet(user.id, text(formData.get("taskId")));
   if (error) return { error };
   redirect("/work");
 }

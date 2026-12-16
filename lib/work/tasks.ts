@@ -10,6 +10,11 @@ export type HourEntry = {
   label: string;
 };
 
+export type PaymentNote = {
+  id: string;
+  label: string;
+};
+
 export type TaskItem = {
   id: string;
   title: string;
@@ -21,6 +26,7 @@ export type TaskItem = {
   priceLabel: string | null;
   hourEntries: HourEntry[];
   hoursTotalLabel: string | null;
+  paymentNotes: PaymentNote[];
   mine: boolean;
   available: boolean;
 };
@@ -79,17 +85,19 @@ export async function loadWorkspace(actorId: string): Promise<Workspace> {
   const drafts = data
     .map((row) => toTask(row, actorId, isAdmin ? emails : null))
     .filter((task): task is DraftTask => task !== null);
-  const hours = await loadHours(
-    supabase,
-    drafts.filter((task) => task.billing === "timesheet").map((task) => task.id),
-    isAdmin ? null : actorId,
-  );
+  const timesheetIds = drafts
+    .filter((task) => task.billing === "timesheet")
+    .map((task) => task.id);
+  const hours = await loadHours(supabase, timesheetIds, isAdmin ? null : actorId);
   if (!hours) return { kind: "unavailable" };
+  const payments = await loadPayments(supabase, timesheetIds);
+  if (!payments) return { kind: "unavailable" };
 
   const tasks = drafts.sort(byChoiceOrder).map((task) => {
-    const entries =
-      task.billing === "timesheet" && (task.mine || isAdmin) ? (hours.get(task.id) ?? []) : [];
+    const showSheet = task.billing === "timesheet" && (task.mine || isAdmin);
+    const entries = showSheet ? (hours.get(task.id) ?? []) : [];
     const total = entries.reduce((sum, entry) => sum + entry.amount, 0);
+    const notes = showSheet ? (payments.get(task.id) ?? []) : [];
     return {
       id: task.id,
       title: task.title,
@@ -104,6 +112,10 @@ export async function loadWorkspace(actorId: string): Promise<Workspace> {
         label: `${formatHours(entry.amount)} · ${formatWhen(entry.createdAt)}`,
       })),
       hoursTotalLabel: entries.length > 0 ? formatHours(total) : null,
+      paymentNotes: notes.map((note) => ({
+        id: note.id,
+        label: paymentLabel(note, isAdmin ? emails : null),
+      })),
       mine: task.mine,
       available: task.available,
     };
@@ -239,6 +251,35 @@ export async function addTaskHours(
   return null;
 }
 
+export async function clearTaskTimesheet(
+  actorId: string,
+  taskId: string,
+): Promise<string | null> {
+  const access = await readStaffAccess(actorId);
+  if (access === "unavailable") return "Tasks are unavailable right now.";
+  if (!access?.isAdmin) return "You cannot clear a timesheet.";
+  if (!isUuid(taskId)) return "That task was not found.";
+
+  const supabase = createServiceClient();
+  if (!supabase) return "Tasks are unavailable right now.";
+
+  const task = await supabase
+    .from("tasks")
+    .select("id")
+    .eq("id", taskId)
+    .eq("billing", "timesheet")
+    .maybeSingle();
+  if (task.error) return "The timesheet could not be cleared.";
+  if (!task.data) return "That task has no timesheet.";
+
+  const cleared = await supabase.rpc("clear_task_timesheet", {
+    target_task: taskId,
+    admin_id: actorId,
+  });
+  if (cleared.error) return "The timesheet could not be cleared.";
+  return null;
+}
+
 export async function completeOwnTask(actorId: string, taskId: string): Promise<void> {
   if (!isUuid(taskId)) return;
   const supabase = createServiceClient();
@@ -253,6 +294,8 @@ export async function completeOwnTask(actorId: string, taskId: string): Promise<
 }
 
 type HourRow = { id: string; amount: number; createdAt: string };
+
+type PaymentRow = { id: string; clearedBy: string; clearedAt: string };
 
 type DraftTask = {
   id: string;
@@ -335,6 +378,42 @@ async function loadHours(
     grouped.set(taskId, list);
   }
   return grouped;
+}
+
+async function loadPayments(
+  supabase: NonNullable<ReturnType<typeof createServiceClient>>,
+  taskIds: string[],
+): Promise<Map<string, PaymentRow[]> | null> {
+  const grouped = new Map<string, PaymentRow[]>();
+  if (taskIds.length === 0) return grouped;
+
+  const { data, error } = await supabase
+    .from("timesheet_clearances")
+    .select("id, task_id, cleared_by, cleared_at")
+    .in("task_id", taskIds)
+    .order("cleared_at", { ascending: false });
+  if (error || !data) return null;
+
+  for (const row of data) {
+    if (!row || typeof row !== "object") continue;
+    const record = row as Record<string, unknown>;
+    const id = typeof record.id === "string" ? record.id : "";
+    const taskId = typeof record.task_id === "string" ? record.task_id : "";
+    const clearedBy = typeof record.cleared_by === "string" ? record.cleared_by : "";
+    const clearedAt = typeof record.cleared_at === "string" ? record.cleared_at : "";
+    if (!id || !taskId || !clearedBy || !clearedAt) continue;
+    const list = grouped.get(taskId) ?? [];
+    list.push({ id, clearedBy, clearedAt });
+    grouped.set(taskId, list);
+  }
+  return grouped;
+}
+
+function paymentLabel(note: PaymentRow, emails: Map<string, string> | null): string {
+  const when = formatWhen(note.clearedAt);
+  const who = emails?.get(note.clearedBy);
+  if (who) return `Payment cleared by ${who} · ${when}`;
+  return `Payment cleared · ${when}`;
 }
 
 function byChoiceOrder(a: DraftTask, b: DraftTask): number {

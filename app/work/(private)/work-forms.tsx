@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import {
   addHours,
   chooseTask,
+  clearTimesheet,
   createTask,
   inviteEmployeeAction,
   setPrice,
@@ -87,6 +88,32 @@ export function CreateTaskForm() {
       ) : null}
       <button type="submit" className="btn btn-primary w-full sm:w-auto" disabled={pending}>
         {pending ? "Saving…" : "Add task"}
+      </button>
+    </form>
+  );
+}
+
+export function ClearTimesheetButton({ taskId }: { taskId: string }) {
+  const [state, action, pending] = useActionState(clearTimesheet, initialState);
+
+  return (
+    <form
+      className="mt-4"
+      action={action}
+      onSubmit={(event) => {
+        if (!window.confirm("Clear this timesheet and record that payment was cleared?")) {
+          event.preventDefault();
+        }
+      }}
+    >
+      <input type="hidden" name="taskId" value={taskId} />
+      {state.error ? (
+        <p role="alert" className="mb-3 text-sm text-ink">
+          {state.error}
+        </p>
+      ) : null}
+      <button type="submit" className="btn btn-secondary min-h-10 px-4 py-2 text-sm" disabled={pending}>
+        {pending ? "Clearing…" : "Clear timesheet"}
       </button>
     </form>
   );
