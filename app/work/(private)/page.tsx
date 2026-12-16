@@ -223,15 +223,6 @@ function TaskCard({
                 ))}
               </ul>
             )}
-            {task.paymentNotes.length > 0 ? (
-              <ul className="mt-3 flex list-none flex-col gap-1 p-0">
-                {task.paymentNotes.map((note) => (
-                  <li key={note.id} className="text-sm text-ink">
-                    {note.label}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
             {task.mine ? <AddHoursForm taskId={task.id} /> : null}
             {canClear && task.hourEntries.length > 0 ? (
               <ClearTimesheetButton taskId={task.id} />
