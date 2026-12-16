@@ -5,9 +5,10 @@ import { getHiringUser } from "@/lib/hiring/guard";
 import { createAuthClient } from "@/lib/supabase/auth";
 import { inviteEmployee, setStaffRole } from "@/lib/work/directory";
 import {
+  addTaskHours,
   chooseOpenTask,
   completeOwnTask,
-  createPricedTask,
+  createWorkTask,
   setMissingPrice,
 } from "@/lib/work/tasks";
 
@@ -30,9 +31,10 @@ export async function createTask(
   const user = await getHiringUser();
   if (!user) redirect("/work/sign-in");
 
-  const error = await createPricedTask(user.id, {
+  const error = await createWorkTask(user.id, {
     title: text(formData.get("title")),
     details: text(formData.get("details")),
+    billing: text(formData.get("billing")),
     price: text(formData.get("price")),
   });
   if (error) return { error };
@@ -62,6 +64,22 @@ export async function setPrice(
     user.id,
     text(formData.get("taskId")),
     text(formData.get("price")),
+  );
+  if (error) return { error };
+  redirect("/work");
+}
+
+export async function addHours(
+  _state: WorkFormState,
+  formData: FormData,
+): Promise<WorkFormState> {
+  const user = await getHiringUser();
+  if (!user) redirect("/work/sign-in");
+
+  const error = await addTaskHours(
+    user.id,
+    text(formData.get("taskId")),
+    text(formData.get("hours")),
   );
   if (error) return { error };
   redirect("/work");

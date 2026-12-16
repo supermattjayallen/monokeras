@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { completeTask } from "@/app/work/actions";
 import {
+  AddHoursForm,
   ChooseTaskButton,
   CreateTaskForm,
   InviteForm,
@@ -18,8 +19,8 @@ export default async function WorkPage() {
     workspace.kind === "ready" ? workspace.tasks.length : null;
   const intro =
     workspace.kind === "ready" && workspace.isAdmin
-      ? "Set a price when you add a task. Employees choose one from the open list."
-      : "Open tasks show what they pay. Choose one.";
+      ? "Choose a fixed price or a timesheet when you add a task."
+      : "A fixed price shows what the task pays. On a timesheet, you add hours.";
 
   return (
     <section className="section-pad" aria-labelledby="tasks-heading">
@@ -88,8 +89,8 @@ export default async function WorkPage() {
             <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">No tasks yet</h2>
             <p className="mt-3 text-base leading-7 text-muted">
               {workspace.isAdmin
-                ? "When you add a task, it will show up here with its price."
-                : "When a task is open, it will show up here with its price."}
+                ? "When you add a task, it will show up here as a fixed price or a timesheet."
+                : "When a task is open, a fixed price shows what it pays. A timesheet is where you add hours."}
             </p>
           </div>
         ) : null}
@@ -182,9 +183,13 @@ function TaskCard({
             }`}
           >
             {task.available ? "Open" : task.status === "open" ? "Chosen" : "Done"}
+            {" · "}
+            {task.billing === "timesheet" ? "Timesheet" : "Fixed price"}
           </p>
           <p className="text-2xl font-semibold tracking-[-0.03em] text-ink">
-            {task.priceLabel ?? "Price not set"}
+            {task.billing === "timesheet"
+              ? (task.hoursTotalLabel ?? "Timesheet")
+              : (task.priceLabel ?? "Price not set")}
           </p>
         </div>
         <h2 className="mt-3 break-words text-2xl font-semibold tracking-[-0.03em] text-ink">
@@ -200,10 +205,29 @@ function TaskCard({
           </p>
         ) : null}
         <p className="mt-5 text-sm text-ink">{task.createdLabel}</p>
-        {canChoose && task.available && task.priceLabel ? (
+        {task.billing === "timesheet" && (task.mine || showAssignee) ? (
+          <div className="mt-5">
+            <h3 className="text-sm font-medium text-ink">Timesheet</h3>
+            {task.hourEntries.length === 0 ? (
+              <p className="mt-2 text-base leading-7 text-muted">No hours yet.</p>
+            ) : (
+              <ul className="mt-2 flex list-none flex-col gap-1 p-0">
+                {task.hourEntries.map((entry) => (
+                  <li key={entry.id} className="text-sm text-muted">
+                    {entry.label}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {task.mine && task.status === "open" ? <AddHoursForm taskId={task.id} /> : null}
+          </div>
+        ) : null}
+        {canChoose && task.available && (task.billing === "timesheet" || task.priceLabel) ? (
           <ChooseTaskButton taskId={task.id} />
         ) : null}
-        {canSetPrice && !task.priceLabel ? <SetPriceForm taskId={task.id} /> : null}
+        {canSetPrice && task.billing === "fixed" && !task.priceLabel ? (
+          <SetPriceForm taskId={task.id} />
+        ) : null}
         {task.mine && task.status === "open" ? (
           <form className="mt-5" action={completeTask}>
             <input type="hidden" name="taskId" value={task.id} />

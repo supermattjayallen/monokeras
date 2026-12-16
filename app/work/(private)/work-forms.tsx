@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import {
+  addHours,
   chooseTask,
   createTask,
   inviteEmployeeAction,
@@ -16,9 +17,26 @@ const fieldClass =
 
 export function CreateTaskForm() {
   const [state, action, pending] = useActionState(createTask, initialState);
+  const [billing, setBilling] = useState("fixed");
+  const timesheet = billing === "timesheet";
 
   return (
     <form className="grid gap-5" action={action}>
+      <div>
+        <label htmlFor="billing" className="text-sm font-medium text-ink">
+          Kind
+        </label>
+        <select
+          id="billing"
+          name="billing"
+          value={billing}
+          onChange={(event) => setBilling(event.target.value)}
+          className={fieldClass}
+        >
+          <option value="fixed">Fixed price</option>
+          <option value="timesheet">Timesheet</option>
+        </select>
+      </div>
       <div>
         <label htmlFor="title" className="text-sm font-medium text-ink">
           Title
@@ -45,21 +63,23 @@ export function CreateTaskForm() {
           className={fieldClass}
         />
       </div>
-      <div>
-        <label htmlFor="price" className="text-sm font-medium text-ink">
-          Price
-        </label>
-        <input
-          id="price"
-          name="price"
-          type="text"
-          inputMode="decimal"
-          required
-          autoComplete="off"
-          placeholder="150.00"
-          className={fieldClass}
-        />
-      </div>
+      {timesheet ? null : (
+        <div>
+          <label htmlFor="price" className="text-sm font-medium text-ink">
+            Price
+          </label>
+          <input
+            id="price"
+            name="price"
+            type="text"
+            inputMode="decimal"
+            required
+            autoComplete="off"
+            placeholder="150.00"
+            className={fieldClass}
+          />
+        </div>
+      )}
       {state.error ? (
         <p role="alert" className="text-sm text-ink">
           {state.error}
@@ -68,6 +88,40 @@ export function CreateTaskForm() {
       <button type="submit" className="btn btn-primary w-full sm:w-auto" disabled={pending}>
         {pending ? "Saving…" : "Add task"}
       </button>
+    </form>
+  );
+}
+
+export function AddHoursForm({ taskId }: { taskId: string }) {
+  const [state, action, pending] = useActionState(addHours, initialState);
+  const fieldId = `hours-${taskId}`;
+
+  return (
+    <form className="mt-4 grid gap-3 sm:grid-cols-[12rem_auto] sm:items-end" action={action}>
+      <input type="hidden" name="taskId" value={taskId} />
+      <div>
+        <label htmlFor={fieldId} className="text-sm font-medium text-ink">
+          Hours
+        </label>
+        <input
+          id={fieldId}
+          name="hours"
+          type="text"
+          inputMode="decimal"
+          required
+          autoComplete="off"
+          placeholder="1.5"
+          className={fieldClass}
+        />
+      </div>
+      <button type="submit" className="btn btn-primary min-h-10 px-4 py-2 text-sm" disabled={pending}>
+        {pending ? "Adding…" : "Add hours"}
+      </button>
+      {state.error ? (
+        <p role="alert" className="text-sm text-ink sm:col-span-2">
+          {state.error}
+        </p>
+      ) : null}
     </form>
   );
 }

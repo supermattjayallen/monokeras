@@ -3,6 +3,13 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { loadDirectory, type DirectoryPerson } from "@/lib/work/directory";
 import { isUuid } from "@/lib/work/ids";
 
+export type TaskBilling = "fixed" | "timesheet";
+
+export type HourEntry = {
+  id: string;
+  label: string;
+};
+
 export type TaskItem = {
   id: string;
   title: string;
@@ -10,7 +17,10 @@ export type TaskItem = {
   assigneeEmail: string | null;
   status: "open" | "done";
   createdLabel: string;
+  billing: TaskBilling;
   priceLabel: string | null;
+  hourEntries: HourEntry[];
+  hoursTotalLabel: string | null;
   mine: boolean;
   available: boolean;
 };
@@ -42,7 +52,7 @@ export async function loadWorkspace(actorId: string): Promise<Workspace> {
 
   let query = supabase
     .from("tasks")
-    .select("id, title, details, assignee_id, status, created_at, price")
+    .select("id, title, details, assignee_id, status, created_at, price, billing")
     .order("created_at", { ascending: false });
   if (!isAdmin) {
     query = query.or(
@@ -66,28 +76,45 @@ export async function loadWorkspace(actorId: string): Promise<Workspace> {
     }
   }
 
-  const tasks = data
+  const drafts = data
     .map((row) => toTask(row, actorId, isAdmin ? emails : null))
-    .filter((task): task is DraftTask => task !== null)
-    .sort(byChoiceOrder)
-    .map((task) => ({
+    .filter((task): task is DraftTask => task !== null);
+  const hours = await loadHours(
+    supabase,
+    drafts.filter((task) => task.billing === "timesheet").map((task) => task.id),
+    isAdmin ? null : actorId,
+  );
+  if (!hours) return { kind: "unavailable" };
+
+  const tasks = drafts.sort(byChoiceOrder).map((task) => {
+    const entries =
+      task.billing === "timesheet" && (task.mine || isAdmin) ? (hours.get(task.id) ?? []) : [];
+    const total = entries.reduce((sum, entry) => sum + entry.amount, 0);
+    return {
       id: task.id,
       title: task.title,
       details: task.details,
       assigneeEmail: task.assigneeEmail,
       status: task.status,
       createdLabel: task.createdLabel,
-      priceLabel: task.priceLabel,
+      billing: task.billing,
+      priceLabel: task.billing === "fixed" ? task.priceLabel : null,
+      hourEntries: entries.map((entry) => ({
+        id: entry.id,
+        label: `${formatHours(entry.amount)} · ${formatWhen(entry.createdAt)}`,
+      })),
+      hoursTotalLabel: entries.length > 0 ? formatHours(total) : null,
       mine: task.mine,
       available: task.available,
-    }));
+    };
+  });
 
   return { kind: "ready", isAdmin, canChoose, tasks, people, directoryError };
 }
 
-export async function createPricedTask(
+export async function createWorkTask(
   actorId: string,
-  input: { title: string; details: string; price: string },
+  input: { title: string; details: string; billing: string; price: string },
 ): Promise<string | null> {
   const access = await readStaffAccess(actorId);
   if (access === "unavailable") return "Tasks are unavailable right now.";
@@ -95,10 +122,15 @@ export async function createPricedTask(
 
   const title = input.title.trim();
   const details = input.details.trim();
-  const price = parsePrice(input.price);
+  const billing = parseBilling(input.billing);
   if (!title || title.length > 200) return "Enter a title of 200 characters or fewer.";
   if (details.length > 8000) return "Details are too long.";
-  if (price === null) return "Enter a price in dollars, such as 150 or 150.00.";
+  if (!billing) return "Choose a fixed price or a timesheet.";
+
+  const price = billing === "fixed" ? parsePrice(input.price) : null;
+  if (billing === "fixed" && price === null) {
+    return "Enter a price in dollars, such as 150 or 150.00.";
+  }
 
   const supabase = createServiceClient();
   if (!supabase) return "Tasks are unavailable right now.";
@@ -106,6 +138,7 @@ export async function createPricedTask(
   const { error } = await supabase.from("tasks").insert({
     title,
     details,
+    billing,
     price,
     assignee_id: null,
     created_by: actorId,
@@ -134,7 +167,7 @@ export async function chooseOpenTask(
     .eq("id", taskId)
     .eq("status", "open")
     .is("assignee_id", null)
-    .not("price", "is", null)
+    .or("billing.eq.timesheet,price.not.is.null")
     .select("id");
   if (error) return "That task could not be chosen.";
   if (!data || data.length === 0) return "That task is no longer open.";
@@ -161,10 +194,48 @@ export async function setMissingPrice(
     .from("tasks")
     .update({ price })
     .eq("id", taskId)
+    .eq("billing", "fixed")
     .is("price", null)
     .select("id");
   if (error) return "The price could not be saved.";
   if (!data || data.length === 0) return "That task already has a price.";
+  return null;
+}
+
+export async function addTaskHours(
+  actorId: string,
+  taskId: string,
+  hoursText: string,
+): Promise<string | null> {
+  const access = await readStaffAccess(actorId);
+  if (access === "unavailable") return "Tasks are unavailable right now.";
+  const role = access?.role;
+  if (role !== "employee" && role !== "both") return "You cannot add hours.";
+  if (!isUuid(taskId)) return "That task was not found.";
+
+  const hours = parseHours(hoursText);
+  if (hours === null) return "Enter hours greater than 0, such as 1.5.";
+
+  const supabase = createServiceClient();
+  if (!supabase) return "Tasks are unavailable right now.";
+
+  const task = await supabase
+    .from("tasks")
+    .select("id")
+    .eq("id", taskId)
+    .eq("billing", "timesheet")
+    .eq("assignee_id", actorId)
+    .eq("status", "open")
+    .maybeSingle();
+  if (task.error) return "Hours could not be saved.";
+  if (!task.data) return "Hours can be added on your open timesheet task.";
+
+  const saved = await supabase.from("task_hours").insert({
+    task_id: taskId,
+    employee_id: actorId,
+    hours,
+  });
+  if (saved.error) return "Hours could not be saved.";
   return null;
 }
 
@@ -181,7 +252,22 @@ export async function completeOwnTask(actorId: string, taskId: string): Promise<
     .eq("status", "open");
 }
 
-type DraftTask = TaskItem & { createdAt: string; priceAmount: number | null };
+type HourRow = { id: string; amount: number; createdAt: string };
+
+type DraftTask = {
+  id: string;
+  title: string;
+  details: string;
+  assigneeEmail: string | null;
+  status: "open" | "done";
+  createdAt: string;
+  createdLabel: string;
+  billing: TaskBilling;
+  priceAmount: number | null;
+  priceLabel: string | null;
+  mine: boolean;
+  available: boolean;
+};
 
 function toTask(
   row: unknown,
@@ -198,7 +284,9 @@ function toTask(
   const createdAt = typeof record.created_at === "string" ? record.created_at : "";
   const status = record.status === "done" ? "done" : record.status === "open" ? "open" : null;
   const priceAmount = readPrice(record.price);
+  const billing: TaskBilling = record.billing === "timesheet" ? "timesheet" : "fixed";
   if (!id || !title || !createdAt || !status) return null;
+  if (record.billing !== "fixed" && record.billing !== "timesheet") return null;
   const available = status === "open" && !assigneeId;
   return {
     id,
@@ -208,11 +296,45 @@ function toTask(
     status,
     createdAt,
     createdLabel: formatWhen(createdAt),
+    billing,
     priceAmount,
     priceLabel: priceAmount === null ? null : formatPrice(priceAmount),
     mine: assigneeId === actorId,
     available,
   };
+}
+
+async function loadHours(
+  supabase: NonNullable<ReturnType<typeof createServiceClient>>,
+  taskIds: string[],
+  employeeId: string | null,
+): Promise<Map<string, HourRow[]> | null> {
+  const grouped = new Map<string, HourRow[]>();
+  if (taskIds.length === 0) return grouped;
+
+  let query = supabase
+    .from("task_hours")
+    .select("id, task_id, hours, created_at")
+    .in("task_id", taskIds)
+    .order("created_at", { ascending: false });
+  if (employeeId) query = query.eq("employee_id", employeeId);
+
+  const { data, error } = await query;
+  if (error || !data) return null;
+
+  for (const row of data) {
+    if (!row || typeof row !== "object") continue;
+    const record = row as Record<string, unknown>;
+    const id = typeof record.id === "string" ? record.id : "";
+    const taskId = typeof record.task_id === "string" ? record.task_id : "";
+    const createdAt = typeof record.created_at === "string" ? record.created_at : "";
+    const amount = readPrice(record.hours);
+    if (!id || !taskId || !createdAt || amount === null || amount <= 0) continue;
+    const list = grouped.get(taskId) ?? [];
+    list.push({ id, amount, createdAt });
+    grouped.set(taskId, list);
+  }
+  return grouped;
 }
 
 function byChoiceOrder(a: DraftTask, b: DraftTask): number {
@@ -226,6 +348,19 @@ function byChoiceOrder(a: DraftTask, b: DraftTask): number {
   }
   if (a.createdAt === b.createdAt) return 0;
   return a.createdAt < b.createdAt ? 1 : -1;
+}
+
+function parseBilling(value: string): TaskBilling | null {
+  if (value === "fixed" || value === "timesheet") return value;
+  return null;
+}
+
+function parseHours(value: string): number | null {
+  const trimmed = value.trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return null;
+  const amount = Number(trimmed);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 100) return null;
+  return amount;
 }
 
 function parsePrice(value: string): number | null {
@@ -243,6 +378,11 @@ function readPrice(value: unknown): number | null {
     if (Number.isFinite(amount)) return amount;
   }
   return null;
+}
+
+function formatHours(amount: number): string {
+  const text = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(amount);
+  return `${text} ${amount === 1 ? "hour" : "hours"}`;
 }
 
 function formatPrice(amount: number): string {
