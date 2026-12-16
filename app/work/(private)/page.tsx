@@ -232,7 +232,7 @@ function TaskCard({
                 ))}
               </ul>
             ) : null}
-            {task.mine && task.status === "open" ? <AddHoursForm taskId={task.id} /> : null}
+            {task.mine ? <AddHoursForm taskId={task.id} /> : null}
             {canClear && task.hourEntries.length > 0 ? (
               <ClearTimesheetButton taskId={task.id} />
             ) : null}

@@ -237,10 +237,9 @@ export async function addTaskHours(
     .eq("id", taskId)
     .eq("billing", "timesheet")
     .eq("assignee_id", actorId)
-    .eq("status", "open")
     .maybeSingle();
   if (task.error) return "Hours could not be saved.";
-  if (!task.data) return "Hours can be added on your open timesheet task.";
+  if (!task.data) return "Hours can be added on your timesheet task.";
 
   const saved = await supabase.from("task_hours").insert({
     task_id: taskId,
