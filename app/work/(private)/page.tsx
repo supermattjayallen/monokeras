@@ -212,10 +212,7 @@ function TaskCard({
 }) {
   const showTimesheet = task.billing === "timesheet" && (task.mine || showAssignee);
   const showChoose =
-    canChoose &&
-    task.status === "open" &&
-    !task.mine &&
-    (task.billing === "timesheet" || task.priceLabel);
+    canChoose && !task.mine && (task.billing === "timesheet" || task.priceLabel);
   const showSetPrice = canSetPrice && task.billing === "fixed" && !task.priceLabel;
   const showMarkPaid =
     canMarkPaid && task.billing === "fixed" && task.assigned && Boolean(task.priceLabel) && !task.paid;
