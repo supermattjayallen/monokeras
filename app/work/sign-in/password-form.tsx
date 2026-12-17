@@ -5,7 +5,7 @@ import { setPassword, type AuthFormState } from "@/app/work/sign-in/actions";
 
 const initialState: AuthFormState = { error: "" };
 const fieldClass =
-  "mt-2 w-full rounded-[var(--radius)] border border-border bg-background px-3 py-2 text-base text-ink";
+  "mt-2 w-full rounded-[var(--radius)] border border-border bg-surface px-3.5 py-2.5 text-base text-ink";
 
 export function PasswordForm() {
   const [state, action, pending] = useActionState(setPassword, initialState);

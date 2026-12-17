@@ -19,8 +19,7 @@ export default async function WorkPage() {
   const user = await requireWorkSession();
   const workspace = await loadWorkspace(user.id);
 
-  const count =
-    workspace.kind === "ready" ? workspace.tasks.length : null;
+  const count = workspace.kind === "ready" ? workspace.tasks.length : null;
   const intro =
     workspace.kind === "ready" && workspace.isAdmin
       ? "Set a fixed price or an hourly rate when you add a task."
@@ -39,7 +38,9 @@ export default async function WorkPage() {
               Tasks
             </h1>
             {workspace.kind === "ready" ? (
-              <p className="mt-4 text-base leading-7 text-muted sm:text-lg">{intro}</p>
+              <p className="mt-4 max-w-xl text-base leading-7 text-muted sm:text-lg sm:leading-8">
+                {intro}
+              </p>
             ) : null}
           </div>
           {count !== null ? (
@@ -50,7 +51,7 @@ export default async function WorkPage() {
         </div>
 
         {workspace.kind === "unavailable" ? (
-          <div className="surface-card mt-10 p-6 sm:p-8" role="alert">
+          <div className="surface-card mt-12 p-6 sm:p-8" role="alert">
             <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">
               Tasks are unavailable right now
             </h2>
@@ -59,18 +60,15 @@ export default async function WorkPage() {
         ) : null}
 
         {workspace.kind === "denied" ? (
-          <div className="surface-card mt-10 p-6 sm:p-8">
+          <div className="surface-card mt-12 p-6 sm:p-8">
             <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">
               This workspace is for employees
             </h2>
             <p className="mt-3 text-base leading-7 text-muted">
               Your account does not include employee tasks.
             </p>
-            <p className="mt-5">
-              <Link
-                href="/hiring"
-                className="text-sm font-medium text-ink-soft no-underline hover:text-ink"
-              >
+            <p className="mt-6">
+              <Link href="/hiring" className="btn btn-secondary">
                 Open the hiring workspace
               </Link>
             </p>
@@ -78,61 +76,73 @@ export default async function WorkPage() {
         ) : null}
 
         {workspace.kind === "ready" && workspace.unpaid ? (
-          <div className="surface-card mt-10 p-6 sm:p-8">
-            <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">
-              Your unpaid total
-            </h2>
-            <p className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-ink">
-              {workspace.unpaid.money}
-            </p>
-            <p className="mt-3 text-base leading-7 text-muted">
-              Fixed prices not yet paid, plus uncleared hours multiplied by each timesheet’s
-              hourly rate. Hours on a timesheet with no rate are not included.
-            </p>
-          </div>
-        ) : null}
-
-        {workspace.kind === "ready" && workspace.isAdmin ? (
-          <div className="surface-card mt-10 p-6 sm:p-8">
-            <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">
-              Add a task
-            </h2>
-            <div className="mt-6">
-              <CreateTaskForm />
+          <div className="surface-card mt-12 overflow-hidden">
+            <div className="grid gap-6 bg-accent-soft/70 p-6 sm:p-8 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-end lg:gap-12">
+              <div>
+                <p className="eyebrow mb-4">Unpaid</p>
+                <p className="text-4xl font-semibold tracking-[-0.04em] text-ink sm:text-5xl">
+                  {workspace.unpaid.money}
+                </p>
+              </div>
+              <p className="max-w-xl text-base leading-7 text-ink-soft">
+                Fixed prices not yet paid, plus uncleared hours multiplied by each timesheet’s
+                hourly rate. Hours on a timesheet with no rate are not included.
+              </p>
             </div>
           </div>
         ) : null}
 
-        {workspace.kind === "ready" && workspace.tasks.length === 0 ? (
-          <div className="surface-card mt-10 p-6 sm:p-8">
-            <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">No tasks yet</h2>
-            <p className="mt-3 text-base leading-7 text-muted">
-              {workspace.isAdmin
-                ? "When you add a task, it will show up here as a fixed price or a timesheet."
-                : "When a task is open, a fixed price shows what it pays. A timesheet shows its hourly rate, and you add hours."}
-            </p>
+        {workspace.kind === "ready" ? (
+          <div
+            className={`mt-12 grid items-start gap-4 ${
+              workspace.isAdmin
+                ? "lg:grid-cols-[minmax(0,1.45fr)_minmax(18rem,0.7fr)]"
+                : ""
+            }`}
+          >
+            <div className={workspace.isAdmin ? "order-2 lg:order-1" : undefined}>
+              {workspace.tasks.length === 0 ? (
+                <div className="surface-card p-6 sm:p-8">
+                  <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">
+                    No tasks yet
+                  </h2>
+                  <p className="mt-3 text-base leading-7 text-muted">
+                    {workspace.isAdmin
+                      ? "When you add a task, it will show up here as a fixed price or a timesheet."
+                      : "When a task is open, a fixed price shows what it pays. A timesheet shows its hourly rate, and you add hours."}
+                  </p>
+                </div>
+              ) : (
+                <ul className="flex list-none flex-col gap-4 p-0">
+                  {workspace.tasks.map((task) => (
+                    <TaskCard
+                      key={task.id}
+                      task={task}
+                      showAssignee={workspace.isAdmin}
+                      canChoose={workspace.canChoose}
+                      canSetPrice={workspace.isAdmin}
+                      canClear={workspace.isAdmin}
+                      canMarkPaid={workspace.isAdmin}
+                      canEdit={workspace.isAdmin}
+                    />
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {workspace.isAdmin ? (
+              <div className="surface-card order-1 p-6 sm:p-8 lg:order-2">
+                <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">Add a task</h2>
+                <div className="mt-6">
+                  <CreateTaskForm />
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
 
-        {workspace.kind === "ready" && workspace.tasks.length > 0 ? (
-          <ul className="mt-10 flex list-none flex-col gap-4 p-0">
-            {workspace.tasks.map((task) => (
-              <TaskCard
-                key={task.id}
-                task={task}
-                showAssignee={workspace.isAdmin}
-                canChoose={workspace.canChoose}
-                canSetPrice={workspace.isAdmin}
-                canClear={workspace.isAdmin}
-                canMarkPaid={workspace.isAdmin}
-                canEdit={workspace.isAdmin}
-              />
-            ))}
-          </ul>
-        ) : null}
-
         {workspace.kind === "ready" && workspace.isAdmin ? (
-          <div className="mt-10 grid gap-4">
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
             <div className="surface-card p-6 sm:p-8">
               <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">
                 Invite an employee
@@ -140,7 +150,7 @@ export default async function WorkPage() {
               <p className="mt-3 text-base leading-7 text-muted">
                 They get an email link and choose a password. A new invite is an employee.
               </p>
-              <div className="mt-6 max-w-md">
+              <div className="mt-6">
                 <InviteForm />
               </div>
             </div>
@@ -154,24 +164,23 @@ export default async function WorkPage() {
               ) : workspace.people.length === 0 ? (
                 <p className="mt-3 text-base leading-7 text-muted">No accounts yet.</p>
               ) : (
-                <ul className="mt-4 flex list-none flex-col gap-0 divide-y divide-border p-0">
+                <ul className="mt-2 flex list-none flex-col p-0">
                   {workspace.people.map((person) => (
-                    <li
-                      key={person.id}
-                      className="flex flex-col gap-4 py-5 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="min-w-0">
-                        <p className="break-all text-base text-ink">
-                          {person.email}
-                          {person.id === user.id ? " (you)" : ""}
-                        </p>
-                        {person.isAdmin ? (
-                          <p className="mt-1 font-mono text-xs uppercase tracking-[0.08em] text-accent">
-                            Admin
+                    <li key={person.id} className="border-t border-border py-5 first:border-t-0">
+                      <div className="flex flex-col gap-4">
+                        <div className="min-w-0">
+                          <p className="break-all text-base font-medium text-ink">
+                            {person.email}
+                            {person.id === user.id ? " (you)" : ""}
                           </p>
-                        ) : null}
+                          {person.isAdmin ? (
+                            <p className="mt-2 font-mono text-xs uppercase tracking-[0.08em] text-accent">
+                              Admin
+                            </p>
+                          ) : null}
+                        </div>
+                        <RoleForm userId={person.id} email={person.email} role={person.role} />
                       </div>
-                      <RoleForm userId={person.id} email={person.email} role={person.role} />
                     </li>
                   ))}
                 </ul>
@@ -201,51 +210,66 @@ function TaskCard({
   canMarkPaid: boolean;
   canEdit: boolean;
 }) {
+  const showTimesheet = task.billing === "timesheet" && (task.mine || showAssignee);
+  const showChoose =
+    canChoose && task.available && (task.billing === "timesheet" || task.priceLabel);
+  const showSetPrice = canSetPrice && task.billing === "fixed" && !task.priceLabel;
+  const showMarkPaid =
+    canMarkPaid && task.billing === "fixed" && task.assigned && Boolean(task.priceLabel) && !task.paid;
+  const showDone = task.mine && task.status === "open";
+
   return (
     <li>
       <article className="surface-card p-6 sm:p-8">
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <p
             className={`font-mono text-xs uppercase tracking-[0.08em] ${
               task.status === "open" ? "text-accent" : "text-muted"
             }`}
           >
             {task.available ? "Open" : task.status === "open" ? "Chosen" : "Done"}
-            {" · "}
+            <span aria-hidden="true"> · </span>
             {task.billing === "timesheet" ? "Timesheet" : "Fixed price"}
           </p>
-          <p className="text-2xl font-semibold tracking-[-0.03em] text-ink">
+          <p className="text-2xl font-semibold tracking-[-0.03em] text-ink sm:text-3xl">
             {task.billing === "timesheet"
               ? (task.rateLabel ?? "Rate not set")
               : (task.priceLabel ?? "Price not set")}
           </p>
         </div>
-        <h2 className="mt-3 break-words text-2xl font-semibold tracking-[-0.03em] text-ink">
+        <h2 className="mt-4 break-words text-2xl font-semibold tracking-[-0.03em] text-ink">
           {task.title}
         </h2>
         {task.details ? (
-          <p className="mt-3 whitespace-pre-wrap text-base leading-7 text-muted">{task.details}</p>
+          <p className="mt-3 max-w-2xl whitespace-pre-wrap text-base leading-7 text-muted">
+            {task.details}
+          </p>
         ) : null}
         {showAssignee ? (
-          <p className="mt-3 break-all text-base leading-7 text-muted">
+          <p className="mt-4 break-all text-base leading-7 text-muted">
             {task.available ? "Not chosen yet" : (task.assigneeEmail ?? "Employee")}
             {task.mine ? " · You" : ""}
           </p>
         ) : null}
-        <p className="mt-5 text-sm text-ink">{task.createdLabel}</p>
-        {task.billing === "timesheet" && (task.mine || showAssignee) ? (
-          <div className="mt-5">
-            <h3 className="text-sm font-medium text-ink">Timesheet</h3>
-            {task.hoursTotalLabel ? (
-              <p className="mt-2 text-base text-ink">{task.hoursTotalLabel}</p>
-            ) : null}
+        <p className="mt-4 text-sm text-muted">{task.createdLabel}</p>
+
+        {showTimesheet ? (
+          <div className="mt-6 rounded-[var(--radius)] border border-border bg-surface-muted/70 p-5 sm:p-6">
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <h3 className="font-mono text-xs uppercase tracking-[0.08em] text-accent">
+                Timesheet
+              </h3>
+              {task.hoursTotalLabel ? (
+                <p className="text-base font-medium text-ink">{task.hoursTotalLabel}</p>
+              ) : null}
+            </div>
             {canSetPrice && !task.rateLabel ? <SetRateForm taskId={task.id} /> : null}
             {task.hourEntries.length === 0 ? (
-              <p className="mt-2 text-base leading-7 text-muted">No hours yet.</p>
+              <p className="mt-3 text-base leading-7 text-muted">No hours yet.</p>
             ) : (
-              <ul className="mt-2 flex list-none flex-col gap-1 p-0">
+              <ul className="mt-4 flex list-none flex-col divide-y divide-border p-0">
                 {task.hourEntries.map((entry) => (
-                  <li key={entry.id} className="text-sm text-muted">
+                  <li key={entry.id} className="py-3 text-sm leading-6 text-ink-soft first:pt-0">
                     {entry.label}
                   </li>
                 ))}
@@ -257,27 +281,24 @@ function TaskCard({
             ) : null}
           </div>
         ) : null}
-        {canChoose && task.available && (task.billing === "timesheet" || task.priceLabel) ? (
-          <ChooseTaskButton taskId={task.id} />
+
+        {showSetPrice ? <SetPriceForm taskId={task.id} /> : null}
+
+        {showChoose || showMarkPaid || showDone ? (
+          <div className="mt-6 flex flex-wrap gap-3">
+            {showChoose ? <ChooseTaskButton taskId={task.id} /> : null}
+            {showDone ? (
+              <form action={completeTask}>
+                <input type="hidden" name="taskId" value={task.id} />
+                <button type="submit" className="btn btn-secondary">
+                  Mark done
+                </button>
+              </form>
+            ) : null}
+            {showMarkPaid ? <MarkPaidButton taskId={task.id} /> : null}
+          </div>
         ) : null}
-        {canSetPrice && task.billing === "fixed" && !task.priceLabel ? (
-          <SetPriceForm taskId={task.id} />
-        ) : null}
-        {canMarkPaid &&
-        task.billing === "fixed" &&
-        task.assigned &&
-        task.priceLabel &&
-        !task.paid ? (
-          <MarkPaidButton taskId={task.id} />
-        ) : null}
-        {task.mine && task.status === "open" ? (
-          <form className="mt-5" action={completeTask}>
-            <input type="hidden" name="taskId" value={task.id} />
-            <button type="submit" className="btn btn-secondary min-h-10 px-4 py-2 text-sm">
-              Mark done
-            </button>
-          </form>
-        ) : null}
+
         {canEdit ? (
           <EditTaskForm
             taskId={task.id}

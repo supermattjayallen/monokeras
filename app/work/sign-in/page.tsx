@@ -26,9 +26,10 @@ export default async function SignInPage({ searchParams }: PageProps) {
 
   return (
     <WorkFrame>
-      <section className="section-pad" aria-labelledby="sign-in-heading">
-        <div className="site-shell">
-          <div className="surface-card mx-auto max-w-md p-6 sm:p-8">
+      <section className="relative section-pad overflow-hidden" aria-labelledby="sign-in-heading">
+        <div className="pointer-events-none absolute inset-0 tech-grid opacity-70" />
+        <div className="site-shell relative">
+          <div className="surface-card mx-auto max-w-md p-8 sm:p-10">
             <p className="eyebrow mb-4">Work</p>
             <h1
               id="sign-in-heading"

@@ -17,7 +17,7 @@ import {
 
 const initialState: WorkFormState = { error: "" };
 const fieldClass =
-  "mt-2 w-full rounded-[var(--radius)] border border-border bg-background px-3 py-2 text-base text-ink";
+  "mt-2 w-full rounded-[var(--radius)] border border-border bg-surface px-3.5 py-2.5 text-base text-ink";
 
 export function CreateTaskForm() {
   const [state, action, pending] = useActionState(createTask, initialState);
@@ -140,7 +140,7 @@ export function EditTaskForm({
     return (
       <button
         type="button"
-        className="btn btn-secondary mt-5 min-h-10 px-4 py-2 text-sm"
+        className="btn btn-secondary mt-6"
         onClick={() => setOpen(true)}
       >
         Edit
@@ -149,7 +149,7 @@ export function EditTaskForm({
   }
 
   return (
-    <form className="mt-5 grid gap-5" action={action}>
+    <form className="mt-6 grid gap-5 border-t border-border pt-6" action={action}>
       <input type="hidden" name="taskId" value={taskId} />
       <div>
         <label htmlFor={`edit-title-${taskId}`} className="text-sm font-medium text-ink">
@@ -233,12 +233,12 @@ export function EditTaskForm({
         </p>
       ) : null}
       <div className="flex flex-wrap gap-3">
-        <button type="submit" className="btn btn-primary min-h-10 px-4 py-2 text-sm" disabled={pending}>
+        <button type="submit" className="btn btn-primary" disabled={pending}>
           {pending ? "Saving…" : "Save"}
         </button>
         <button
           type="button"
-          className="btn btn-secondary min-h-10 px-4 py-2 text-sm"
+          className="btn btn-secondary"
           onClick={() => setOpen(false)}
           disabled={pending}
         >
@@ -268,7 +268,7 @@ export function ClearTimesheetButton({ taskId }: { taskId: string }) {
           {state.error}
         </p>
       ) : null}
-      <button type="submit" className="btn btn-secondary min-h-10 px-4 py-2 text-sm" disabled={pending}>
+      <button type="submit" className="btn btn-secondary" disabled={pending}>
         {pending ? "Clearing…" : "Clear timesheet"}
       </button>
     </form>
@@ -280,7 +280,6 @@ export function MarkPaidButton({ taskId }: { taskId: string }) {
 
   return (
     <form
-      className="mt-5"
       action={action}
       onSubmit={(event) => {
         if (!window.confirm("Mark this fixed-price task as paid?")) {
@@ -294,7 +293,7 @@ export function MarkPaidButton({ taskId }: { taskId: string }) {
           {state.error}
         </p>
       ) : null}
-      <button type="submit" className="btn btn-secondary min-h-10 px-4 py-2 text-sm" disabled={pending}>
+      <button type="submit" className="btn btn-secondary" disabled={pending}>
         {pending ? "Saving…" : "Mark paid"}
       </button>
     </form>
@@ -323,7 +322,7 @@ export function AddHoursForm({ taskId }: { taskId: string }) {
           className={fieldClass}
         />
       </div>
-      <button type="submit" className="btn btn-primary min-h-10 px-4 py-2 text-sm" disabled={pending}>
+      <button type="submit" className="btn btn-primary" disabled={pending}>
         {pending ? "Adding…" : "Add hours"}
       </button>
       {state.error ? (
@@ -357,7 +356,7 @@ export function SetRateForm({ taskId }: { taskId: string }) {
           className={fieldClass}
         />
       </div>
-      <button type="submit" className="btn btn-secondary min-h-10 px-4 py-2 text-sm" disabled={pending}>
+      <button type="submit" className="btn btn-secondary" disabled={pending}>
         {pending ? "Saving…" : "Set rate"}
       </button>
       {state.error ? (
@@ -373,14 +372,14 @@ export function ChooseTaskButton({ taskId }: { taskId: string }) {
   const [state, action, pending] = useActionState(chooseTask, initialState);
 
   return (
-    <form className="mt-5" action={action}>
+    <form action={action}>
       <input type="hidden" name="taskId" value={taskId} />
       {state.error ? (
         <p role="alert" className="mb-3 text-sm text-ink">
           {state.error}
         </p>
       ) : null}
-      <button type="submit" className="btn btn-primary min-h-10 px-4 py-2 text-sm" disabled={pending}>
+      <button type="submit" className="btn btn-primary" disabled={pending}>
         {pending ? "Choosing…" : "Choose"}
       </button>
     </form>
@@ -409,7 +408,7 @@ export function SetPriceForm({ taskId }: { taskId: string }) {
           className={fieldClass}
         />
       </div>
-      <button type="submit" className="btn btn-secondary min-h-10 px-4 py-2 text-sm" disabled={pending}>
+      <button type="submit" className="btn btn-secondary" disabled={pending}>
         {pending ? "Saving…" : "Set price"}
       </button>
       {state.error ? (
@@ -469,16 +468,12 @@ export function RoleForm({
       <label htmlFor={selectId} className="sr-only">
         Role for {email}
       </label>
-      <select id={selectId} name="role" defaultValue={role} className={`${fieldClass} mt-0 sm:w-40`}>
+      <select id={selectId} name="role" defaultValue={role} className={`${fieldClass} mt-0 sm:w-44`}>
         <option value="hiring">Hiring</option>
         <option value="employee">Employee</option>
         <option value="both">Both</option>
       </select>
-      <button
-        type="submit"
-        className="btn btn-secondary min-h-10 px-4 py-2 text-sm"
-        disabled={pending}
-      >
+      <button type="submit" className="btn btn-secondary" disabled={pending}>
         {pending ? "Saving…" : "Save role"}
       </button>
       {state.error ? (

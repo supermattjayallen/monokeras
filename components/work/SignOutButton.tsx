@@ -5,7 +5,7 @@ export function SignOutButton() {
     <form action={signOut}>
       <button
         type="submit"
-        className="btn btn-secondary min-h-10 px-4 py-2 text-sm"
+        className="btn btn-secondary"
       >
         Sign out
       </button>
