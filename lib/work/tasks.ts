@@ -60,17 +60,12 @@ export async function loadWorkspace(actorId: string): Promise<Workspace> {
   const supabase = createServiceClient();
   if (!supabase) return { kind: "unavailable" };
 
-  let query = supabase
+  const query = supabase
     .from("tasks")
     .select(
       "id, title, details, assignee_id, status, created_at, price, billing, paid_at, hourly_rate",
     )
     .order("created_at", { ascending: false });
-  if (!isAdmin) {
-    query = query.or(
-      `status.eq.open,assignee_id.eq.${actorId}`,
-    );
-  }
 
   const { data, error } = await query;
   if (error || !data) return { kind: "unavailable" };
