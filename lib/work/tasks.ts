@@ -278,7 +278,6 @@ export async function chooseOpenTask(
     .update({ assignee_id: actorId })
     .eq("id", taskId)
     .eq("status", "open")
-    .is("assignee_id", null)
     .or("billing.eq.timesheet,price.not.is.null")
     .select("id");
   if (error) return "That task could not be chosen.";
