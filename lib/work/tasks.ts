@@ -109,7 +109,10 @@ export async function loadWorkspace(actorId: string): Promise<Workspace> {
   }
   const unpaid = canChoose ? { money: formatPrice(unpaidCents / 100) } : null;
 
-  const tasks = drafts.sort(byChoiceOrder).map((task) => {
+  const tasks = drafts
+    .filter((task) => !(task.billing === "fixed" && task.status === "done" && task.paid))
+    .sort(byChoiceOrder)
+    .map((task) => {
     const showSheet = task.billing === "timesheet" && (task.mine || isAdmin);
     const entries = showSheet ? (hours.get(task.id) ?? []) : [];
     const total = entries.reduce((sum, entry) => sum + entry.amount, 0);
