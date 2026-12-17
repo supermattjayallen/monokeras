@@ -68,7 +68,7 @@ export async function loadWorkspace(actorId: string): Promise<Workspace> {
     .order("created_at", { ascending: false });
   if (!isAdmin) {
     query = query.or(
-      `assignee_id.eq.${actorId},and(status.eq.open,assignee_id.is.null)`,
+      `status.eq.open,assignee_id.eq.${actorId}`,
     );
   }
 
