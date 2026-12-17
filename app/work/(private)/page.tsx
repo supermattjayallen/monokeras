@@ -5,6 +5,7 @@ import {
   ChooseTaskButton,
   ClearTimesheetButton,
   CreateTaskForm,
+  EditTaskForm,
   MarkPaidButton,
   InviteForm,
   RoleForm,
@@ -124,6 +125,7 @@ export default async function WorkPage() {
                 canSetPrice={workspace.isAdmin}
                 canClear={workspace.isAdmin}
                 canMarkPaid={workspace.isAdmin}
+                canEdit={workspace.isAdmin}
               />
             ))}
           </ul>
@@ -189,6 +191,7 @@ function TaskCard({
   canSetPrice,
   canClear,
   canMarkPaid,
+  canEdit,
 }: {
   task: TaskItem;
   showAssignee: boolean;
@@ -196,6 +199,7 @@ function TaskCard({
   canSetPrice: boolean;
   canClear: boolean;
   canMarkPaid: boolean;
+  canEdit: boolean;
 }) {
   return (
     <li>
@@ -273,6 +277,16 @@ function TaskCard({
               Mark done
             </button>
           </form>
+        ) : null}
+        {canEdit ? (
+          <EditTaskForm
+            taskId={task.id}
+            title={task.title}
+            details={task.details}
+            billing={task.billing}
+            priceAmount={task.priceAmount}
+            rateAmount={task.rateAmount}
+          />
         ) : null}
       </article>
     </li>

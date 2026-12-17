@@ -20,6 +20,8 @@ export type TaskItem = {
   billing: TaskBilling;
   priceLabel: string | null;
   rateLabel: string | null;
+  priceAmount: number | null;
+  rateAmount: number | null;
   hourEntries: HourEntry[];
   hoursTotalLabel: string | null;
   paid: boolean;
@@ -126,6 +128,8 @@ export async function loadWorkspace(actorId: string): Promise<Workspace> {
       billing: task.billing,
       priceLabel: task.billing === "fixed" ? task.priceLabel : null,
       rateLabel: task.billing === "timesheet" ? task.rateLabel : null,
+      priceAmount: task.priceAmount,
+      rateAmount: task.rateAmount,
       hourEntries: entries.map((entry) => ({
         id: entry.id,
         label: `${formatHours(entry.amount)} · ${formatWhen(entry.createdAt)}`,
@@ -179,6 +183,80 @@ export async function createWorkTask(
     status: "open",
   });
   if (error) return "The task could not be saved.";
+  return null;
+}
+
+export async function updateWorkTask(
+  actorId: string,
+  input: {
+    taskId: string;
+    title: string;
+    details: string;
+    billing: string;
+    price: string;
+    rate: string;
+  },
+): Promise<string | null> {
+  const access = await readStaffAccess(actorId);
+  if (access === "unavailable") return "Tasks are unavailable right now.";
+  if (!access?.isAdmin) return "You cannot edit a task.";
+  if (!isUuid(input.taskId)) return "That task was not found.";
+
+  const title = input.title.trim();
+  const details = input.details.trim();
+  const billing = parseBilling(input.billing);
+  if (!title || title.length > 200) return "Enter a title of 200 characters or fewer.";
+  if (details.length > 8000) return "Details are too long.";
+  if (!billing) return "Choose a fixed price or a timesheet.";
+
+  const price = optionalMoney(input.price);
+  const hourlyRate = optionalMoney(input.rate);
+  if (billing === "fixed" && input.price.trim() && price === null) {
+    return "Enter a price in dollars, such as 150 or 150.00.";
+  }
+  if (billing === "timesheet" && input.rate.trim() && hourlyRate === null) {
+    return "Enter an hourly rate in dollars, such as 25 or 25.00.";
+  }
+
+  const supabase = createServiceClient();
+  if (!supabase) return "Tasks are unavailable right now.";
+
+  const existing = await supabase
+    .from("tasks")
+    .select("id, billing")
+    .eq("id", input.taskId)
+    .maybeSingle();
+  if (existing.error) return "The task could not be saved.";
+  if (!existing.data) return "That task was not found.";
+  if (existing.data.billing !== "fixed" && existing.data.billing !== "timesheet") {
+    return "That task could not be edited.";
+  }
+
+  if (existing.data.billing === "timesheet" && billing === "fixed") {
+    const hours = await supabase
+      .from("task_hours")
+      .select("id", { count: "exact", head: true })
+      .eq("task_id", input.taskId);
+    if (hours.error) return "The task could not be saved.";
+    if ((hours.count ?? 0) > 0) {
+      return "Clear this timesheet before changing it to a fixed price.";
+    }
+  }
+
+  const saved = await supabase
+    .from("tasks")
+    .update({
+      title,
+      details,
+      billing,
+      price: billing === "fixed" ? price : null,
+      hourly_rate: billing === "timesheet" ? hourlyRate : null,
+      ...(billing === "timesheet" ? { paid_at: null, paid_by: null } : {}),
+    })
+    .eq("id", input.taskId)
+    .select("id");
+  if (saved.error) return "The task could not be saved.";
+  if (!saved.data || saved.data.length === 0) return "That task was not found.";
   return null;
 }
 
@@ -483,6 +561,12 @@ function parseHours(value: string): number | null {
   const amount = Number(trimmed);
   if (!Number.isFinite(amount) || amount <= 0 || amount > 100) return null;
   return amount;
+}
+
+function optionalMoney(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  return parsePrice(trimmed);
 }
 
 function parsePrice(value: string): number | null {
