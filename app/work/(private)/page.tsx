@@ -12,6 +12,7 @@ import {
   SetPriceForm,
   SetRateForm,
 } from "@/app/work/(private)/work-forms";
+import { detailParts } from "@/lib/work/details";
 import { requireWorkSession } from "@/lib/work/guard";
 import { loadWorkspace, type TaskItem } from "@/lib/work/tasks";
 
@@ -242,7 +243,21 @@ function TaskCard({
         </h2>
         {task.details ? (
           <p className="mt-3 max-w-2xl whitespace-pre-wrap text-base leading-7 text-muted">
-            {task.details}
+            {detailParts(task.details).map((part, index) =>
+              part.type === "link" ? (
+                <a
+                  key={index}
+                  href={part.text}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="break-all text-accent underline decoration-accent/40 underline-offset-4"
+                >
+                  {part.text}
+                </a>
+              ) : (
+                <span key={index}>{part.text}</span>
+              ),
+            )}
           </p>
         ) : null}
         {showAssignee ? (
