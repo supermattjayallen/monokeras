@@ -137,9 +137,13 @@ export async function loadWorkspace(actorId: string): Promise<Workspace> {
       hourEntries: visibleHours.map((entry) => {
         const who = isAdmin ? (emails.get(entry.employeeId) ?? "Employee") : null;
         const amount = formatHours(entry.amount);
+        const date = formatDate(entry.createdAt);
+        const parts = [amount];
+        if (who) parts.push(who);
+        if (date) parts.push(date);
         return {
           id: entry.id,
-          label: who ? `${amount} · ${who}` : amount,
+          label: parts.join(" · "),
         };
       }),
       hoursTotalLabel: visibleHours.length > 0 ? formatHours(total) : null,
@@ -698,6 +702,17 @@ function payAmount(task: DraftTask): number | null {
 function formatHours(amount: number): string {
   const text = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(amount);
   return `${text} ${amount === 1 ? "hour" : "hours"}`;
+}
+
+function formatDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Chicago",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(date);
 }
 
 function formatPrice(amount: number): string {
