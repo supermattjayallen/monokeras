@@ -15,6 +15,7 @@ import {
 import { detailParts } from "@/lib/work/details";
 import { requireWorkSession } from "@/lib/work/guard";
 import { loadWorkspace, type TaskItem } from "@/lib/work/tasks";
+import { TaskRefresh } from "@/app/work/(private)/task-refresh";
 
 export default async function WorkPage() {
   const user = await requireWorkSession();
@@ -92,6 +93,8 @@ export default async function WorkPage() {
             </div>
           </div>
         ) : null}
+
+        {workspace.kind === "ready" ? <TaskRefresh /> : null}
 
         {workspace.kind === "ready" ? (
           <div
