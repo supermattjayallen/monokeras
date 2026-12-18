@@ -14,12 +14,14 @@ import {
 } from "@/app/work/(private)/work-forms";
 import { detailParts } from "@/lib/work/details";
 import { requireWorkSession } from "@/lib/work/guard";
+import { readWorkRealtimeAuth } from "@/lib/work/realtime";
 import { loadWorkspace, type TaskItem } from "@/lib/work/tasks";
 import { TaskRefresh } from "@/app/work/(private)/task-refresh";
 
 export default async function WorkPage() {
   const user = await requireWorkSession();
   const workspace = await loadWorkspace(user.id);
+  const realtime = workspace.kind === "ready" ? await readWorkRealtimeAuth() : null;
 
   const count = workspace.kind === "ready" ? workspace.tasks.length : null;
   const intro =
@@ -94,7 +96,7 @@ export default async function WorkPage() {
           </div>
         ) : null}
 
-        {workspace.kind === "ready" ? <TaskRefresh /> : null}
+        {realtime ? <TaskRefresh {...realtime} /> : null}
 
         {workspace.kind === "ready" ? (
           <div
