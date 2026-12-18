@@ -251,7 +251,6 @@ function TaskCard({
             {task.mine ? " · You" : ""}
           </p>
         ) : null}
-        <p className="mt-4 text-sm text-muted">{task.createdLabel}</p>
 
         {showTimesheet ? (
           <div className="mt-6 rounded-[var(--radius)] border border-border bg-surface-muted/70 p-5 sm:p-6">

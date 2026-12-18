@@ -16,7 +16,6 @@ export type TaskItem = {
   details: string;
   assigneeEmail: string | null;
   status: "open" | "done";
-  createdLabel: string;
   billing: TaskBilling;
   priceLabel: string | null;
   rateLabel: string | null;
@@ -130,7 +129,6 @@ export async function loadWorkspace(actorId: string): Promise<Workspace> {
       details: task.details,
       assigneeEmail: task.assigneeEmail,
       status: task.status,
-      createdLabel: task.createdLabel,
       billing: task.billing,
       priceLabel: task.billing === "fixed" ? task.priceLabel : null,
       rateLabel: task.billing === "timesheet" ? task.rateLabel : null,
@@ -139,10 +137,9 @@ export async function loadWorkspace(actorId: string): Promise<Workspace> {
       hourEntries: visibleHours.map((entry) => {
         const who = isAdmin ? (emails.get(entry.employeeId) ?? "Employee") : null;
         const amount = formatHours(entry.amount);
-        const when = formatWhen(entry.createdAt);
         return {
           id: entry.id,
-          label: who ? `${amount} · ${who} · ${when}` : `${amount} · ${when}`,
+          label: who ? `${amount} · ${who}` : amount,
         };
       }),
       hoursTotalLabel: visibleHours.length > 0 ? formatHours(total) : null,
@@ -475,7 +472,6 @@ type DraftTask = {
   legacyAssigneeId: string | null;
   status: "open" | "done";
   createdAt: string;
-  createdLabel: string;
   billing: TaskBilling;
   priceAmount: number | null;
   priceLabel: string | null;
@@ -515,7 +511,6 @@ function toTask(
     legacyAssigneeId: assigneeId,
     status,
     createdAt,
-    createdLabel: formatWhen(createdAt),
     billing,
     priceAmount,
     priceLabel: priceAmount === null ? null : formatPrice(priceAmount),
@@ -710,18 +705,4 @@ function formatPrice(amount: number): string {
     style: "currency",
     currency: "USD",
   }).format(amount);
-}
-
-function formatWhen(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  const formatted = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Chicago",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(date);
-  return `${formatted} CT`;
 }
