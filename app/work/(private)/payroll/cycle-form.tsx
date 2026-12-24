@@ -21,7 +21,7 @@ export function CycleForm({ cycle }: { cycle: "monthly" | "semi-monthly" | null 
             required
             className="mt-1.5"
           />
-          <span>Monthly, on the last day of the month</span>
+          <span>Monthly, scheduled on the last day of the month</span>
         </label>
         <label className="flex items-start gap-3 text-base leading-7 text-ink">
           <input
@@ -32,7 +32,7 @@ export function CycleForm({ cycle }: { cycle: "monthly" | "semi-monthly" | null 
             required
             className="mt-1.5"
           />
-          <span>Semi-monthly, on the 15th and the last day of the month</span>
+          <span>Semi-monthly, scheduled on the 15th and the last day of the month</span>
         </label>
       </fieldset>
       {state.error ? (

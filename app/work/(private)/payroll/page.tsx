@@ -1,11 +1,23 @@
 import Link from "next/link";
 import { CycleForm } from "@/app/work/(private)/payroll/cycle-form";
+import { DateForm } from "@/app/work/(private)/payroll/date-form";
 import { requireWorkSession } from "@/lib/work/guard";
-import { loadPayroll } from "@/lib/work/payroll";
+import { loadPayroll, type PayrollPayment } from "@/lib/work/payroll";
 
-export default async function PayrollPage() {
+const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+export default async function PayrollPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ month?: string; day?: string }>;
+}) {
   const user = await requireWorkSession();
-  const payroll = await loadPayroll(user.id);
+  const params = await searchParams;
+  const payroll = await loadPayroll(user.id, params.month ?? "", params.day ?? "");
+  const selected =
+    payroll.kind === "ready"
+      ? payroll.weeks.flat().find((day) => day.key === payroll.selectedDay)?.payments ?? []
+      : [];
 
   return (
     <section className="section-pad" aria-labelledby="payroll-heading">
@@ -21,8 +33,8 @@ export default async function PayrollPage() {
             </h1>
             {payroll.kind === "ready" ? (
               <p className="mt-4 max-w-xl text-base leading-7 text-muted sm:text-lg sm:leading-8">
-                Unpaid fixed prices and uncleared timesheet hours, grouped by employee and the date
-                payment should be made.
+                The cycle schedules each unpaid payment. The calendar shows which payment is on
+                which day, and you can pick a different payment date.
               </p>
             ) : null}
           </div>
@@ -57,8 +69,9 @@ export default async function PayrollPage() {
           <div className="surface-card mt-12 p-6 sm:p-8">
             <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">Pay cycle</h2>
             <p className="mt-3 max-w-2xl text-base leading-7 text-muted">
-              Dates use Chicago time. Monthly pays on the last day of the month. Semi-monthly pays
-              on the 15th and the last day of the month.
+              Dates use Chicago time. Monthly schedules the last day of the month. Semi-monthly
+              schedules the 15th and the last day of the month. You can still pick another payment
+              date.
             </p>
             <CycleForm cycle={payroll.cycle} />
           </div>
@@ -71,42 +84,121 @@ export default async function PayrollPage() {
                 Employee names could not be loaded.
               </p>
             ) : null}
-            {payroll.groups.length === 0 ? (
+
+            <div className="surface-card p-4 sm:p-8">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">{payroll.monthLabel}</h2>
+                <div className="flex flex-wrap gap-3">
+                  <Link
+                    href={`/work/payroll?month=${payroll.previousMonth}`}
+                    className="btn btn-secondary"
+                  >
+                    Previous month
+                  </Link>
+                  <Link href={`/work/payroll?month=${payroll.nextMonth}`} className="btn btn-secondary">
+                    Next month
+                  </Link>
+                </div>
+              </div>
+
+              <div className="mt-6 grid grid-cols-7 gap-1 sm:gap-2" role="grid" aria-label="Payment calendar">
+                {weekdays.map((weekday) => (
+                  <p
+                    key={weekday}
+                    className="px-1 text-center font-mono text-[0.65rem] uppercase tracking-[0.08em] text-muted sm:text-xs"
+                  >
+                    {weekday}
+                  </p>
+                ))}
+                {payroll.weeks.flat().map((day) =>
+                  day.inMonth ? (
+                    <Link
+                      key={day.key}
+                      href={`/work/payroll?month=${payroll.monthKey}&day=${day.key}`}
+                      aria-current={day.key === payroll.selectedDay ? "date" : undefined}
+                      className={`min-h-16 rounded-[var(--radius)] border p-1.5 sm:min-h-24 sm:p-2 ${
+                        day.key === payroll.selectedDay
+                          ? "border-ink bg-accent-soft/70"
+                          : "border-border bg-surface"
+                      }`}
+                    >
+                      <span className="block text-sm font-medium text-ink">{day.day}</span>
+                      {day.payments.length > 0 ? (
+                        <span className="mt-1 block text-xs leading-4 text-ink">
+                          {day.payments.length}{" "}
+                          {day.payments.length === 1 ? "payment" : "payments"}
+                        </span>
+                      ) : null}
+                      <span className="mt-1 hidden sm:block">
+                        {day.payments.slice(0, 2).map((payment) => (
+                          <span key={payment.key} className="mt-1 block truncate text-xs leading-4 text-muted">
+                            {payment.amount}
+                          </span>
+                        ))}
+                      </span>
+                    </Link>
+                  ) : (
+                    <div key={day.key} className="min-h-16 sm:min-h-24" />
+                  ),
+                )}
+              </div>
+              {payroll.otherMonthCount > 0 ? (
+                <p className="mt-4 text-sm leading-6 text-muted">
+                  {payroll.otherMonthCount}{" "}
+                  {payroll.otherMonthCount === 1 ? "payment is" : "payments are"} on another month.
+                </p>
+              ) : null}
+            </div>
+
+            <div className="surface-card p-6 sm:p-8">
+              <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">
+                {payroll.selectedLabel}
+              </h2>
+              {selected.length === 0 ? (
+                <p className="mt-3 text-base leading-7 text-muted">No payment is on this day.</p>
+              ) : (
+                <ul className="mt-6 flex list-none flex-col gap-6 p-0">
+                  {selected.map((payment) => (
+                    <PaymentItem key={payment.key} payment={payment} />
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {payroll.payments.length === 0 ? (
               <div className="surface-card p-6 sm:p-8">
                 <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">Nothing unpaid</h2>
                 <p className="mt-3 text-base leading-7 text-muted">
                   There are no unpaid fixed prices or uncleared timesheet amounts right now.
                 </p>
               </div>
-            ) : (
-              payroll.groups.map((group) => (
-                <article key={group.key} className="surface-card p-6 sm:p-8">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                    <div className="min-w-0">
-                      <p className="break-all text-base font-medium text-ink">{group.employee}</p>
-                      <p className="mt-2 font-mono text-xs uppercase tracking-[0.08em] text-accent">
-                        Pay on {group.payDate}
-                      </p>
-                    </div>
-                    <p className="text-2xl font-semibold tracking-[-0.03em] text-ink">{group.total}</p>
-                  </div>
-                  <ul className="mt-6 flex list-none flex-col divide-y divide-border p-0">
-                    {group.lines.map((line) => (
-                      <li
-                        key={line.id}
-                        className="flex flex-col gap-1 py-4 first:pt-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6"
-                      >
-                        <p className="break-words text-base leading-7 text-ink">{line.task}</p>
-                        <p className="text-base font-medium text-ink">{line.amount}</p>
-                      </li>
-                    ))}
-                  </ul>
-                </article>
-              ))
-            )}
+            ) : null}
           </div>
         ) : null}
       </div>
     </section>
+  );
+}
+
+function PaymentItem({ payment }: { payment: PayrollPayment }) {
+  return (
+    <li className="border-t border-border pt-6 first:border-t-0 first:pt-0">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+        <div className="min-w-0">
+          <p className="break-all text-base font-medium text-ink">{payment.employee}</p>
+          <p className="mt-1 break-words text-base leading-7 text-ink">{payment.task}</p>
+          <p className="mt-2 font-mono text-xs uppercase tracking-[0.08em] text-accent">
+            Scheduled {payment.scheduledDate}
+          </p>
+        </div>
+        <p className="text-2xl font-semibold tracking-[-0.03em] text-ink">{payment.amount}</p>
+      </div>
+      <DateForm
+        paymentKey={payment.key}
+        payDateKey={payment.payDateKey}
+        scheduledDateKey={payment.scheduledDateKey}
+        scheduledDate={payment.scheduledDate}
+      />
+    </li>
   );
 }
