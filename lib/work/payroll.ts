@@ -264,9 +264,25 @@ async function loadHourRows(
 function paymentDateKey(iso: string, cycle: PayCycle): string | null {
   const parts = chicagoParts(iso);
   if (!parts) return null;
+  const scheduled = scheduledPayDate(parts, cycle);
+  const today = chicagoParts(new Date().toISOString());
+  if (!today) return scheduled;
+  const todayKey = dateKey(today);
+  if (scheduled >= todayKey) return scheduled;
+  return scheduledPayDate(today, cycle);
+}
+
+function scheduledPayDate(
+  parts: { year: number; month: number; day: number },
+  cycle: PayCycle,
+): string {
   const last = lastDay(parts.year, parts.month);
   const day = cycle === "monthly" || parts.day > 15 ? last : 15;
   return `${parts.year}-${pad(parts.month)}-${pad(day)}`;
+}
+
+function dateKey(parts: { year: number; month: number; day: number }): string {
+  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
 }
 
 function chicagoParts(iso: string): { year: number; month: number; day: number } | null {
