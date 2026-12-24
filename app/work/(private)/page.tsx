@@ -47,11 +47,18 @@ export default async function WorkPage() {
               </p>
             ) : null}
           </div>
-          {count !== null ? (
-            <p className="font-mono text-sm uppercase tracking-[0.08em] text-accent">
-              {count} {count === 1 ? "task" : "tasks"}
-            </p>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-4">
+            {workspace.kind === "ready" && workspace.isAdmin ? (
+              <Link href="/work/payroll" className="btn btn-secondary">
+                Payroll
+              </Link>
+            ) : null}
+            {count !== null ? (
+              <p className="font-mono text-sm uppercase tracking-[0.08em] text-accent">
+                {count} {count === 1 ? "task" : "tasks"}
+              </p>
+            ) : null}
+          </div>
         </div>
 
         {workspace.kind === "unavailable" ? (

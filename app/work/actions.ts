@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getHiringUser } from "@/lib/hiring/guard";
 import { createAuthClient } from "@/lib/supabase/auth";
 import { inviteEmployee, setStaffRole } from "@/lib/work/directory";
+import { savePayCycle } from "@/lib/work/payroll";
 import {
   addTaskHours,
   chooseOpenTask,
@@ -182,6 +183,18 @@ export async function setRoleAction(
   );
   if (error) return { error };
   redirect("/work");
+}
+
+export async function setPayCycle(
+  _state: WorkFormState,
+  formData: FormData,
+): Promise<WorkFormState> {
+  const user = await getHiringUser();
+  if (!user) redirect("/work/sign-in");
+
+  const error = await savePayCycle(user.id, text(formData.get("cycle")));
+  if (error) return { error };
+  redirect("/work/payroll");
 }
 
 function text(value: FormDataEntryValue | null): string {
