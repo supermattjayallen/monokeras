@@ -4,6 +4,13 @@ import { loadDirectory } from "@/lib/work/directory";
 
 export type PayCycle = "monthly" | "semi-monthly";
 
+export type PayrollCycle = {
+  id: string;
+  kind: PayCycle;
+  payDate: string;
+  payDateKey: string;
+};
+
 export type PayrollPayment = {
   key: string;
   employee: string;
@@ -28,7 +35,7 @@ export type PayrollPage =
   | { kind: "denied" }
   | {
       kind: "ready";
-      cycle: PayCycle | null;
+      cycles: PayrollCycle[];
       payments: PayrollPayment[];
       monthKey: string;
       monthLabel: string;
@@ -49,6 +56,7 @@ type OwedLine = {
   task: string;
   cents: number;
   owedAt: string;
+  scheduledDateKey: string;
 };
 
 export async function loadPayroll(
@@ -63,8 +71,8 @@ export async function loadPayroll(
   const supabase = createServiceClient();
   if (!supabase) return { kind: "unavailable" };
 
-  const cycle = await readCycle(supabase);
-  if (cycle === "unavailable") return { kind: "unavailable" };
+  const cycles = await readCycles(supabase);
+  if (!cycles) return { kind: "unavailable" };
 
   const directory = await loadDirectory(supabase);
   const emails = new Map<string, string>();
@@ -80,17 +88,17 @@ export async function loadPayroll(
   const month = readMonth(monthText) ?? { year: today.year, month: today.month };
   const monthKey = `${month.year}-${pad(month.month)}`;
 
-  if (!cycle) {
-    return emptyReady(cycle, month, today, directoryError);
+  if (cycles.length === 0) {
+    return emptyReady(cycles, month, today, directoryError);
   }
 
-  const lines = await loadOwedLines(supabase, cycle);
+  const lines = await loadOwedLines(supabase, cycles);
   const chosen = await readChosenDates(supabase);
   if (!lines || !chosen) return { kind: "unavailable" };
 
   const payments = lines
     .map((line) => {
-      const scheduledDateKey = scheduledPayDate(chicagoParts(line.owedAt), cycle);
+      const scheduledDateKey = line.scheduledDateKey;
       if (!scheduledDateKey) return null;
       const override = chosen.get(line.id);
       const payDateKey = override ?? scheduledDateKey;
@@ -119,7 +127,7 @@ export async function loadPayroll(
 
   return {
     kind: "ready",
-    cycle,
+    cycles,
     payments,
     monthKey,
     monthLabel: formatMonth(month.year, month.month),
@@ -133,22 +141,40 @@ export async function loadPayroll(
   };
 }
 
-export async function savePayCycle(actorId: string, cycleText: string): Promise<string | null> {
+export async function addPayCycle(
+  actorId: string,
+  cycleText: string,
+  payDate: string,
+): Promise<string | null> {
   const access = await readStaffAccess(actorId);
   if (access === "unavailable") return "Payroll is unavailable right now.";
-  if (!access?.isAdmin) return "You cannot set the pay cycle.";
+  if (!access?.isAdmin) return "You cannot add a pay cycle.";
   if (cycleText !== "monthly" && cycleText !== "semi-monthly") return "Choose monthly or semi-monthly.";
+  if (!validDateKey(payDate)) return "Choose a payment date.";
 
   const supabase = createServiceClient();
   if (!supabase) return "Payroll is unavailable right now.";
 
-  const saved = await supabase.from("payroll_settings").upsert({
-    id: "default",
-    cycle: cycleText,
-    updated_at: new Date().toISOString(),
-    updated_by: actorId,
+  const saved = await supabase.from("payroll_cycles").insert({
+    kind: cycleText,
+    pay_date: payDate,
+    created_by: actorId,
   });
-  if (saved.error) return "The pay cycle could not be saved.";
+  if (saved.error) return "The pay cycle could not be added.";
+  return null;
+}
+
+export async function removePayCycle(actorId: string, cycleId: string): Promise<string | null> {
+  const access = await readStaffAccess(actorId);
+  if (access === "unavailable") return "Payroll is unavailable right now.";
+  if (!access?.isAdmin) return "You cannot remove a pay cycle.";
+  if (!/^[0-9a-f-]{36}$/.test(cycleId)) return "That pay cycle could not be removed.";
+
+  const supabase = createServiceClient();
+  if (!supabase) return "Payroll is unavailable right now.";
+
+  const removed = await supabase.from("payroll_cycles").delete().eq("id", cycleId);
+  if (removed.error) return "The pay cycle could not be removed.";
   return null;
 }
 
@@ -166,14 +192,14 @@ export async function savePaymentDate(
   const supabase = createServiceClient();
   if (!supabase) return "Payroll is unavailable right now.";
 
-  const cycle = await readCycle(supabase);
-  if (cycle === "unavailable" || !cycle) return "Payroll is unavailable right now.";
-  const lines = await loadOwedLines(supabase, cycle);
+  const cycles = await readCycles(supabase);
+  if (!cycles || cycles.length === 0) return "Payroll is unavailable right now.";
+  const lines = await loadOwedLines(supabase, cycles);
   if (!lines) return "Payroll is unavailable right now.";
   const line = lines.find((item) => item.id === paymentKey);
   if (!line) return "That payment is no longer unpaid.";
 
-  const scheduled = scheduledPayDate(chicagoParts(line.owedAt), cycle);
+  const scheduled = line.scheduledDateKey;
   if (scheduled && payDate === scheduled) {
     const cleared = await supabase.from("payroll_payment_dates").delete().eq("payment_key", paymentKey);
     if (cleared.error) return "The payment date could not be saved.";
@@ -191,7 +217,7 @@ export async function savePaymentDate(
 }
 
 function emptyReady(
-  cycle: PayCycle | null,
+  cycles: PayrollCycle[],
   month: { year: number; month: number },
   today: { year: number; month: number; day: number },
   directoryError: boolean,
@@ -199,7 +225,7 @@ function emptyReady(
   const selectedDay = defaultDay(month, today, []);
   return {
     kind: "ready",
-    cycle,
+    cycles,
     payments: [],
     monthKey: `${month.year}-${pad(month.month)}`,
     monthLabel: formatMonth(month.year, month.month),
@@ -213,16 +239,28 @@ function emptyReady(
   };
 }
 
-async function readCycle(supabase: Service): Promise<PayCycle | null | "unavailable"> {
+async function readCycles(supabase: Service): Promise<PayrollCycle[] | null> {
   const { data, error } = await supabase
-    .from("payroll_settings")
-    .select("cycle")
-    .eq("id", "default")
-    .maybeSingle();
-  if (error) return "unavailable";
-  if (!data) return null;
-  if (data.cycle === "monthly" || data.cycle === "semi-monthly") return data.cycle;
-  return "unavailable";
+    .from("payroll_cycles")
+    .select("id, kind, pay_date")
+    .order("pay_date", { ascending: true });
+  if (error || !data) return null;
+  const cycles: PayrollCycle[] = [];
+  for (const row of data) {
+    if (!row || typeof row !== "object") continue;
+    const record = row as Record<string, unknown>;
+    const id = typeof record.id === "string" ? record.id : "";
+    const kind = record.kind === "monthly" || record.kind === "semi-monthly" ? record.kind : null;
+    const payDateKey = typeof record.pay_date === "string" ? record.pay_date.slice(0, 10) : "";
+    if (!id || !kind || !validDateKey(payDateKey)) continue;
+    cycles.push({
+      id,
+      kind,
+      payDate: formatPayDate(payDateKey),
+      payDateKey,
+    });
+  }
+  return cycles;
 }
 
 async function readChosenDates(supabase: Service): Promise<Map<string, string> | null> {
@@ -240,7 +278,7 @@ async function readChosenDates(supabase: Service): Promise<Map<string, string> |
   return chosen;
 }
 
-async function loadOwedLines(supabase: Service, cycle: PayCycle): Promise<OwedLine[] | null> {
+async function loadOwedLines(supabase: Service, cycles: PayrollCycle[]): Promise<OwedLine[] | null> {
   const tasks = await supabase
     .from("tasks")
     .select("id, title, assignee_id, created_at, price, billing, paid_at, hourly_rate");
@@ -255,7 +293,10 @@ async function loadOwedLines(supabase: Service, cycle: PayCycle): Promise<OwedLi
   if (!hours) return null;
 
   const lines: OwedLine[] = [];
-  const hoursByKey = new Map<string, { employeeId: string; title: string; cents: number; owedAt: string }>();
+  const hoursByKey = new Map<
+    string,
+    { employeeId: string; title: string; cents: number; owedAt: string; scheduledDateKey: string }
+  >();
 
   for (const row of tasks.data) {
     if (!row || typeof row !== "object") continue;
@@ -274,12 +315,15 @@ async function loadOwedLines(supabase: Service, cycle: PayCycle): Promise<OwedLi
       const price = readMoney(record.price);
       if (price === null) continue;
       for (const [employeeId, owedAt] of members) {
+        const cycle = cycleFor(owedAt, cycles);
+        if (!cycle) continue;
         lines.push({
           id: `fixed:${id}:${employeeId}`,
           employeeId,
           task: title,
           cents: toCents(price),
           owedAt,
+          scheduledDateKey: cycle.payDateKey,
         });
       }
     }
@@ -288,9 +332,9 @@ async function loadOwedLines(supabase: Service, cycle: PayCycle): Promise<OwedLi
       const rate = readMoney(record.hourly_rate);
       if (rate === null) continue;
       for (const hour of hours.get(id) ?? []) {
-        const period = periodKey(hour.createdAt, cycle);
-        if (!period) continue;
-        const payKey = `timesheet:${id}:${hour.employeeId}:${period}`;
+        const cycle = cycleFor(hour.createdAt, cycles);
+        if (!cycle) continue;
+        const payKey = `timesheet:${id}:${hour.employeeId}:${cycle.id}`;
         const current = hoursByKey.get(payKey);
         const cents = lineCents(hour.hours, rate);
         if (current) {
@@ -302,6 +346,7 @@ async function loadOwedLines(supabase: Service, cycle: PayCycle): Promise<OwedLi
             title,
             cents,
             owedAt: hour.createdAt,
+            scheduledDateKey: cycle.payDateKey,
           });
         }
       }
@@ -315,6 +360,7 @@ async function loadOwedLines(supabase: Service, cycle: PayCycle): Promise<OwedLi
       task: hour.title,
       cents: hour.cents,
       owedAt: hour.owedAt,
+      scheduledDateKey: hour.scheduledDateKey,
     });
   }
 
@@ -372,21 +418,15 @@ async function loadHourRows(
   return grouped;
 }
 
-function periodKey(iso: string, cycle: PayCycle): string | null {
+function cycleFor(iso: string, cycles: PayrollCycle[]): PayrollCycle | null {
   const parts = chicagoParts(iso);
-  if (!parts) return null;
-  if (cycle === "monthly") return `${parts.year}-${pad(parts.month)}`;
-  return `${parts.year}-${pad(parts.month)}-${parts.day <= 15 ? "h1" : "h2"}`;
-}
-
-function scheduledPayDate(
-  parts: { year: number; month: number; day: number } | null,
-  cycle: PayCycle,
-): string | null {
-  if (!parts) return null;
-  const last = lastDay(parts.year, parts.month);
-  const day = cycle === "monthly" || parts.day > 15 ? last : 15;
-  return `${parts.year}-${pad(parts.month)}-${pad(day)}`;
+  if (!parts || cycles.length === 0) return null;
+  const day = `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
+  const upcoming = cycles
+    .filter((cycle) => cycle.payDateKey >= day)
+    .sort((left, right) => (left.payDateKey < right.payDateKey ? -1 : 1));
+  if (upcoming[0]) return upcoming[0];
+  return [...cycles].sort((left, right) => (left.payDateKey < right.payDateKey ? 1 : -1))[0] ?? null;
 }
 
 function chicagoParts(iso: string): { year: number; month: number; day: number } | null {
@@ -476,7 +516,7 @@ function validDateKey(value: string): boolean {
 }
 
 function validPaymentKey(value: string): boolean {
-  return /^(fixed|timesheet):[0-9a-f-]{36}:[0-9a-f-]{36}(?::\d{4}-\d{2}(?:-h[12])?)?$/.test(value);
+  return /^(fixed:[0-9a-f-]{36}:[0-9a-f-]{36}|timesheet:[0-9a-f-]{36}:[0-9a-f-]{36}:[0-9a-f-]{36})$/.test(value);
 }
 
 function defaultDay(

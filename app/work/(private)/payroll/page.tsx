@@ -33,7 +33,7 @@ export default async function PayrollPage({
             </h1>
             {payroll.kind === "ready" ? (
               <p className="mt-4 max-w-xl text-base leading-7 text-muted sm:text-lg sm:leading-8">
-                The cycle schedules each unpaid payment. The calendar shows which payment is on
+                Add a pay cycle with its payment date. The calendar shows which payment is on
                 which day, and you can pick a different payment date.
               </p>
             ) : null}
@@ -67,17 +67,16 @@ export default async function PayrollPage({
 
         {payroll.kind === "ready" ? (
           <div className="surface-card mt-12 p-6 sm:p-8">
-            <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">Pay cycle</h2>
+            <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">Pay cycles</h2>
             <p className="mt-3 max-w-2xl text-base leading-7 text-muted">
-              Dates use Chicago time. Monthly schedules the last day of the month. Semi-monthly
-              schedules the 15th and the last day of the month. You can still pick another payment
-              date.
+              Dates use Chicago time. Add a monthly or semi-monthly cycle and its payment date.
+              Remove deletes that cycle. You can still pick another date for a payment.
             </p>
-            <CycleForm cycle={payroll.cycle} />
+            <CycleForm cycles={payroll.cycles} />
           </div>
         ) : null}
 
-        {payroll.kind === "ready" && payroll.cycle ? (
+        {payroll.kind === "ready" && payroll.cycles.length > 0 ? (
           <div className="mt-8 grid gap-4">
             {payroll.directoryError ? (
               <p className="text-base leading-7 text-muted" role="alert">

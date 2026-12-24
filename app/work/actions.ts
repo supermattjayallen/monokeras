@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { getHiringUser } from "@/lib/hiring/guard";
 import { createAuthClient } from "@/lib/supabase/auth";
 import { inviteEmployee, setStaffRole } from "@/lib/work/directory";
-import { savePayCycle, savePaymentDate } from "@/lib/work/payroll";
+import { addPayCycle, removePayCycle, savePaymentDate } from "@/lib/work/payroll";
 import {
   addTaskHours,
   chooseOpenTask,
@@ -185,14 +185,26 @@ export async function setRoleAction(
   redirect("/work");
 }
 
-export async function setPayCycle(
+export async function addCycle(
   _state: WorkFormState,
   formData: FormData,
 ): Promise<WorkFormState> {
   const user = await getHiringUser();
   if (!user) redirect("/work/sign-in");
 
-  const error = await savePayCycle(user.id, text(formData.get("cycle")));
+  const error = await addPayCycle(user.id, text(formData.get("cycle")), text(formData.get("payDate")));
+  if (error) return { error };
+  redirect("/work/payroll");
+}
+
+export async function removeCycle(
+  _state: WorkFormState,
+  formData: FormData,
+): Promise<WorkFormState> {
+  const user = await getHiringUser();
+  if (!user) redirect("/work/sign-in");
+
+  const error = await removePayCycle(user.id, text(formData.get("cycleId")));
   if (error) return { error };
   redirect("/work/payroll");
 }
