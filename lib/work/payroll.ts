@@ -158,6 +158,46 @@ export async function loadPayroll(
   };
 }
 
+export async function editPayCycle(
+  actorId: string,
+  cycleId: string,
+  cycleText: string,
+  payDate: string,
+): Promise<string | null> {
+  const access = await readStaffAccess(actorId);
+  if (access === "unavailable") return "Payroll is unavailable right now.";
+  if (!access?.isAdmin) return "You cannot edit a pay cycle.";
+  if (!/^[0-9a-f-]{36}$/.test(cycleId)) return "That pay cycle could not be saved.";
+  if (cycleText !== "monthly" && cycleText !== "semi-monthly" && cycleText !== "one-time") {
+    return "Choose one time, monthly, or semi-monthly.";
+  }
+  if (!validDateKey(payDate)) return "Choose a payment date.";
+
+  const supabase = createServiceClient();
+  if (!supabase) return "Payroll is unavailable right now.";
+
+  const current = await supabase.from("payroll_cycles").select("id").eq("id", cycleId).limit(1);
+  if (current.error) return "The pay cycle could not be saved.";
+  if (!current.data?.length) return "That pay cycle could not be saved.";
+
+  const clash = await supabase
+    .from("payroll_cycles")
+    .select("id")
+    .eq("kind", cycleText)
+    .eq("pay_date", payDate)
+    .neq("id", cycleId)
+    .limit(1);
+  if (clash.error) return "The pay cycle could not be saved.";
+  if (clash.data?.length) return "That pay cycle is already saved.";
+
+  const saved = await supabase
+    .from("payroll_cycles")
+    .update({ kind: cycleText, pay_date: payDate })
+    .eq("id", cycleId);
+  if (saved.error) return "The pay cycle could not be saved.";
+  return null;
+}
+
 export async function removePayCycle(actorId: string, cycleId: string): Promise<string | null> {
   const access = await readStaffAccess(actorId);
   if (access === "unavailable") return "Payroll is unavailable right now.";

@@ -74,7 +74,8 @@ export default async function PayrollPage({
             <p className="mt-3 max-w-2xl text-base leading-7 text-muted">
               Dates use Chicago time. Adding a detail sets one time, monthly, or semi-monthly
               for that payment date. A one-time payment uses that date and does not repeat.
-              Remove deletes that cycle. You can still pick another date for a payment.
+              Save cycle changes the kind and payment date. Remove deletes that cycle. You can
+              still pick another date for a payment.
             </p>
             <CycleForm cycles={payroll.cycles} />
           </div>

@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { getHiringUser } from "@/lib/hiring/guard";
 import { createAuthClient } from "@/lib/supabase/auth";
 import { inviteEmployee, setStaffRole } from "@/lib/work/directory";
-import { addPaymentDetail, removePayCycle, savePaymentDate } from "@/lib/work/payroll";
+import { addPaymentDetail, editPayCycle, removePayCycle, savePaymentDate } from "@/lib/work/payroll";
 import {
   addTaskHours,
   chooseOpenTask,
@@ -183,6 +183,22 @@ export async function setRoleAction(
   );
   if (error) return { error };
   redirect("/work");
+}
+
+export async function editCycle(
+  _state: WorkFormState,
+  formData: FormData,
+): Promise<WorkFormState> {
+  const user = await getHiringUser();
+  if (!user) redirect("/work/sign-in");
+
+  const cycleId = text(formData.get("cycleId"));
+  const payDate = text(formData.get("payDate"));
+  const cycleText = text(formData.get("cycle")) || text(formData.get(`cycle-${cycleId}`));
+  const error = await editPayCycle(user.id, cycleId, cycleText, payDate);
+  if (error) return { error };
+  const month = /^\d{4}-\d{2}-\d{2}$/.test(payDate) ? payDate.slice(0, 7) : "";
+  redirect(month ? `/work/payroll?month=${month}&day=${payDate}` : "/work/payroll");
 }
 
 export async function removeCycle(
