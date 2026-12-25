@@ -23,11 +23,20 @@ export type PayrollPayment = {
   chosen: boolean;
 };
 
+export type PayrollDetail = {
+  id: string;
+  purpose: string;
+  amount: string;
+  payDate: string;
+  payDateKey: string;
+};
+
 export type PayrollCalendarDay = {
   key: string;
   day: number;
   inMonth: boolean;
   payments: PayrollPayment[];
+  details: PayrollDetail[];
 };
 
 export type PayrollPage =
@@ -37,6 +46,7 @@ export type PayrollPage =
       kind: "ready";
       cycles: PayrollCycle[];
       payments: PayrollPayment[];
+      details: PayrollDetail[];
       monthKey: string;
       monthLabel: string;
       previousMonth: string;
@@ -88,8 +98,11 @@ export async function loadPayroll(
   const month = readMonth(monthText) ?? { year: today.year, month: today.month };
   const monthKey = `${month.year}-${pad(month.month)}`;
 
+  const details = await readDetails(supabase);
+  if (!details) return { kind: "unavailable" };
+
   if (cycles.length === 0) {
-    return emptyReady(cycles, month, today, directoryError);
+    return emptyReady(cycles, details, month, today, directoryError);
   }
 
   const lines = await loadOwedLines(supabase, cycles);
@@ -121,14 +134,17 @@ export async function loadPayroll(
       return left.task.localeCompare(right.task);
     });
 
-  const selectedDay = readDay(dayText, month) ?? defaultDay(month, today, payments);
-  const weeks = buildWeeks(month, payments);
-  const otherMonthCount = payments.filter((payment) => !payment.payDateKey.startsWith(monthKey)).length;
+  const selectedDay = readDay(dayText, month) ?? defaultDay(month, today, payments, details);
+  const weeks = buildWeeks(month, payments, details);
+  const otherMonthCount =
+    payments.filter((payment) => !payment.payDateKey.startsWith(monthKey)).length +
+    details.filter((detail) => !detail.payDateKey.startsWith(monthKey)).length;
 
   return {
     kind: "ready",
     cycles,
     payments,
+    details,
     monthKey,
     monthLabel: formatMonth(month.year, month.month),
     previousMonth: shiftMonth(month, -1),
@@ -178,6 +194,34 @@ export async function removePayCycle(actorId: string, cycleId: string): Promise<
   return null;
 }
 
+export async function addPaymentDetail(
+  actorId: string,
+  purposeText: string,
+  amountText: string,
+  payDate: string,
+): Promise<string | null> {
+  const access = await readStaffAccess(actorId);
+  if (access === "unavailable") return "Payroll is unavailable right now.";
+  if (!access?.isAdmin) return "You cannot add a payment detail.";
+  const purpose = purposeText.trim();
+  if (!purpose || purpose.length > 200) return "Enter a purpose.";
+  const amount = parseAmount(amountText);
+  if (amount === null || amount <= 0) return "Enter an amount in dollars, such as 150 or 150.00.";
+  if (!validDateKey(payDate)) return "Choose a payment date.";
+
+  const supabase = createServiceClient();
+  if (!supabase) return "Payroll is unavailable right now.";
+
+  const saved = await supabase.from("payroll_details").insert({
+    purpose,
+    amount,
+    pay_date: payDate,
+    created_by: actorId,
+  });
+  if (saved.error) return "The payment detail could not be added.";
+  return null;
+}
+
 export async function savePaymentDate(
   actorId: string,
   paymentKey: string,
@@ -218,25 +262,62 @@ export async function savePaymentDate(
 
 function emptyReady(
   cycles: PayrollCycle[],
+  details: PayrollDetail[],
   month: { year: number; month: number },
   today: { year: number; month: number; day: number },
   directoryError: boolean,
 ): PayrollPage {
-  const selectedDay = defaultDay(month, today, []);
+  const selectedDay = defaultDay(month, today, [], details);
+  const monthKey = `${month.year}-${pad(month.month)}`;
   return {
     kind: "ready",
     cycles,
     payments: [],
-    monthKey: `${month.year}-${pad(month.month)}`,
+    details,
+    monthKey,
     monthLabel: formatMonth(month.year, month.month),
     previousMonth: shiftMonth(month, -1),
     nextMonth: shiftMonth(month, 1),
     selectedDay,
     selectedLabel: formatPayDate(selectedDay),
-    weeks: buildWeeks(month, []),
-    otherMonthCount: 0,
+    weeks: buildWeeks(month, [], details),
+    otherMonthCount: details.filter((detail) => !detail.payDateKey.startsWith(monthKey)).length,
     directoryError,
   };
+}
+
+async function readDetails(supabase: Service): Promise<PayrollDetail[] | null> {
+  const { data, error } = await supabase
+    .from("payroll_details")
+    .select("id, purpose, amount, pay_date")
+    .order("pay_date", { ascending: true });
+  if (error || !data) return null;
+  const details: PayrollDetail[] = [];
+  for (const row of data) {
+    if (!row || typeof row !== "object") continue;
+    const record = row as Record<string, unknown>;
+    const id = typeof record.id === "string" ? record.id : "";
+    const purpose = typeof record.purpose === "string" ? record.purpose.trim() : "";
+    const amount = readMoney(record.amount);
+    const payDateKey = typeof record.pay_date === "string" ? record.pay_date.slice(0, 10) : "";
+    if (!id || !purpose || amount === null || amount <= 0 || !validDateKey(payDateKey)) continue;
+    details.push({
+      id,
+      purpose,
+      amount: formatMoney(toCents(amount)),
+      payDate: formatPayDate(payDateKey),
+      payDateKey,
+    });
+  }
+  return details;
+}
+
+function parseAmount(value: string): number | null {
+  const trimmed = value.trim().replace(/^\$/, "").replace(/,/g, "");
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return null;
+  const amount = Number(trimmed);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 9_999_999_999.99) return null;
+  return amount;
 }
 
 async function readCycles(supabase: Service): Promise<PayrollCycle[] | null> {
@@ -523,13 +604,16 @@ function defaultDay(
   month: { year: number; month: number },
   today: { year: number; month: number; day: number },
   payments: PayrollPayment[],
+  details: PayrollDetail[],
 ): string {
   const monthKey = `${month.year}-${pad(month.month)}`;
   if (today.year === month.year && today.month === month.month) {
     return `${monthKey}-${pad(today.day)}`;
   }
-  const first = payments.find((payment) => payment.payDateKey.startsWith(monthKey));
-  return first?.payDateKey ?? `${monthKey}-01`;
+  const firstPayment = payments.find((payment) => payment.payDateKey.startsWith(monthKey));
+  if (firstPayment) return firstPayment.payDateKey;
+  const firstDetail = details.find((detail) => detail.payDateKey.startsWith(monthKey));
+  return firstDetail?.payDateKey ?? `${monthKey}-01`;
 }
 
 function shiftMonth(month: { year: number; month: number }, delta: number): string {
@@ -540,6 +624,7 @@ function shiftMonth(month: { year: number; month: number }, delta: number): stri
 function buildWeeks(
   month: { year: number; month: number },
   payments: PayrollPayment[],
+  details: PayrollDetail[],
 ): PayrollCalendarDay[][] {
   const byDay = new Map<string, PayrollPayment[]>();
   for (const payment of payments) {
@@ -547,19 +632,31 @@ function buildWeeks(
     list.push(payment);
     byDay.set(payment.payDateKey, list);
   }
+  const detailsByDay = new Map<string, PayrollDetail[]>();
+  for (const detail of details) {
+    const list = detailsByDay.get(detail.payDateKey) ?? [];
+    list.push(detail);
+    detailsByDay.set(detail.payDateKey, list);
+  }
 
   const firstWeekday = new Date(Date.UTC(month.year, month.month - 1, 1)).getUTCDay();
   const daysInMonth = lastDay(month.year, month.month);
   const cells: PayrollCalendarDay[] = [];
   for (let index = 0; index < firstWeekday; index += 1) {
-    cells.push({ key: `pad-${index}`, day: 0, inMonth: false, payments: [] });
+    cells.push({ key: `pad-${index}`, day: 0, inMonth: false, payments: [], details: [] });
   }
   for (let day = 1; day <= daysInMonth; day += 1) {
     const key = `${month.year}-${pad(month.month)}-${pad(day)}`;
-    cells.push({ key, day, inMonth: true, payments: byDay.get(key) ?? [] });
+    cells.push({
+      key,
+      day,
+      inMonth: true,
+      payments: byDay.get(key) ?? [],
+      details: detailsByDay.get(key) ?? [],
+    });
   }
   while (cells.length % 7 !== 0) {
-    cells.push({ key: `pad-end-${cells.length}`, day: 0, inMonth: false, payments: [] });
+    cells.push({ key: `pad-end-${cells.length}`, day: 0, inMonth: false, payments: [], details: [] });
   }
 
   const weeks: PayrollCalendarDay[][] = [];

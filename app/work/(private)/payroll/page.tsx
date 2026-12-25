@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { CycleForm } from "@/app/work/(private)/payroll/cycle-form";
 import { DateForm } from "@/app/work/(private)/payroll/date-form";
+import { DetailForm } from "@/app/work/(private)/payroll/detail-form";
 import { requireWorkSession } from "@/lib/work/guard";
-import { loadPayroll, type PayrollPayment } from "@/lib/work/payroll";
+import { loadPayroll, type PayrollDetail, type PayrollPayment } from "@/lib/work/payroll";
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -14,10 +15,12 @@ export default async function PayrollPage({
   const user = await requireWorkSession();
   const params = await searchParams;
   const payroll = await loadPayroll(user.id, params.month ?? "", params.day ?? "");
-  const selected =
+  const selectedDay =
     payroll.kind === "ready"
-      ? payroll.weeks.flat().find((day) => day.key === payroll.selectedDay)?.payments ?? []
-      : [];
+      ? payroll.weeks.flat().find((day) => day.key === payroll.selectedDay)
+      : undefined;
+  const selected = selectedDay?.payments ?? [];
+  const selectedDetails = selectedDay?.details ?? [];
 
   return (
     <section className="section-pad" aria-labelledby="payroll-heading">
@@ -33,8 +36,8 @@ export default async function PayrollPage({
             </h1>
             {payroll.kind === "ready" ? (
               <p className="mt-4 max-w-xl text-base leading-7 text-muted sm:text-lg sm:leading-8">
-                Add a pay cycle with its payment date. The calendar shows which payment is on
-                which day, and you can pick a different payment date.
+                Add a pay cycle, and add a payment detail with a purpose and an amount. The
+                calendar shows which payment and detail are on which day.
               </p>
             ) : null}
           </div>
@@ -73,6 +76,25 @@ export default async function PayrollPage({
               Remove deletes that cycle. You can still pick another date for a payment.
             </p>
             <CycleForm cycles={payroll.cycles} />
+          </div>
+        ) : null}
+
+        {payroll.kind === "ready" ? (
+          <div className="surface-card mt-8 p-6 sm:p-8">
+            <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">Payment details</h2>
+            <p className="mt-3 max-w-2xl text-base leading-7 text-muted">
+              Add a purpose and an amount. The detail appears here and on its calendar day.
+            </p>
+            {payroll.details.length === 0 ? (
+              <p className="mt-4 text-base leading-7 text-muted">No payment details yet.</p>
+            ) : (
+              <ul className="mt-6 flex list-none flex-col gap-4 p-0">
+                {payroll.details.map((detail) => (
+                  <DetailItem key={detail.id} detail={detail} />
+                ))}
+              </ul>
+            )}
+            <DetailForm payDate={payroll.selectedDay} />
           </div>
         ) : null}
 
@@ -128,10 +150,21 @@ export default async function PayrollPage({
                           {day.payments.length === 1 ? "payment" : "payments"}
                         </span>
                       ) : null}
+                      {day.details.length > 0 ? (
+                        <span className="mt-1 block text-xs leading-4 text-ink">
+                          {day.details.length}{" "}
+                          {day.details.length === 1 ? "detail" : "details"}
+                        </span>
+                      ) : null}
                       <span className="mt-1 hidden sm:block">
                         {day.payments.slice(0, 2).map((payment) => (
                           <span key={payment.key} className="mt-1 block truncate text-xs leading-4 text-muted">
                             {payment.amount}
+                          </span>
+                        ))}
+                        {day.details.slice(0, 2).map((detail) => (
+                          <span key={detail.id} className="mt-1 block truncate text-xs leading-4 text-muted">
+                            {detail.purpose}
                           </span>
                         ))}
                       </span>
@@ -144,7 +177,7 @@ export default async function PayrollPage({
               {payroll.otherMonthCount > 0 ? (
                 <p className="mt-4 text-sm leading-6 text-muted">
                   {payroll.otherMonthCount}{" "}
-                  {payroll.otherMonthCount === 1 ? "payment is" : "payments are"} on another month.
+                  {payroll.otherMonthCount === 1 ? "item is" : "items are"} on another month.
                 </p>
               ) : null}
             </div>
@@ -153,12 +186,15 @@ export default async function PayrollPage({
               <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">
                 {payroll.selectedLabel}
               </h2>
-              {selected.length === 0 ? (
+              {selected.length === 0 && selectedDetails.length === 0 ? (
                 <p className="mt-3 text-base leading-7 text-muted">No payment is on this day.</p>
               ) : (
                 <ul className="mt-6 flex list-none flex-col gap-6 p-0">
                   {selected.map((payment) => (
                     <PaymentItem key={payment.key} payment={payment} />
+                  ))}
+                  {selectedDetails.map((detail) => (
+                    <DetailItem key={detail.id} detail={detail} />
                   ))}
                 </ul>
               )}
@@ -176,6 +212,20 @@ export default async function PayrollPage({
         ) : null}
       </div>
     </section>
+  );
+}
+
+function DetailItem({ detail }: { detail: PayrollDetail }) {
+  return (
+    <li className="flex flex-col gap-2 border-t border-border pt-4 first:border-t-0 first:pt-0 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+      <div className="min-w-0">
+        <p className="break-words text-base font-medium text-ink">{detail.purpose}</p>
+        <p className="mt-1 font-mono text-xs uppercase tracking-[0.08em] text-accent">
+          Pay on {detail.payDate}
+        </p>
+      </div>
+      <p className="text-2xl font-semibold tracking-[-0.03em] text-ink">{detail.amount}</p>
+    </li>
   );
 }
 
