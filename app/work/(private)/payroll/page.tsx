@@ -36,8 +36,8 @@ export default async function PayrollPage({
             </h1>
             {payroll.kind === "ready" ? (
               <p className="mt-4 max-w-xl text-base leading-7 text-muted sm:text-lg sm:leading-8">
-                Add a pay cycle, and add a payment detail with a purpose and an amount. The
-                calendar shows which payment and detail are on which day.
+                Add a payment detail with a purpose, an amount, a payment date, and the pay
+                cycle. The calendar shows which payment and detail are on which day.
               </p>
             ) : null}
           </div>
@@ -72,8 +72,9 @@ export default async function PayrollPage({
           <div className="surface-card mt-12 p-6 sm:p-8">
             <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">Pay cycles</h2>
             <p className="mt-3 max-w-2xl text-base leading-7 text-muted">
-              Dates use Chicago time. Add a monthly or semi-monthly cycle and its payment date.
-              Remove deletes that cycle. You can still pick another date for a payment.
+              Dates use Chicago time. Adding a detail sets the monthly or semi-monthly cycle
+              for that payment date. Remove deletes that cycle. You can still pick another date
+              for a payment.
             </p>
             <CycleForm cycles={payroll.cycles} />
           </div>
@@ -83,7 +84,8 @@ export default async function PayrollPage({
           <div className="surface-card mt-8 p-6 sm:p-8">
             <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">Payment details</h2>
             <p className="mt-3 max-w-2xl text-base leading-7 text-muted">
-              Add a purpose and an amount. The detail appears here and on its calendar day.
+              Add a purpose, an amount, a payment date, and the pay cycle. The detail appears
+              here and on its calendar day.
             </p>
             {payroll.details.length === 0 ? (
               <p className="mt-4 text-base leading-7 text-muted">No payment details yet.</p>

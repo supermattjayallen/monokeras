@@ -157,29 +157,6 @@ export async function loadPayroll(
   };
 }
 
-export async function addPayCycle(
-  actorId: string,
-  cycleText: string,
-  payDate: string,
-): Promise<string | null> {
-  const access = await readStaffAccess(actorId);
-  if (access === "unavailable") return "Payroll is unavailable right now.";
-  if (!access?.isAdmin) return "You cannot add a pay cycle.";
-  if (cycleText !== "monthly" && cycleText !== "semi-monthly") return "Choose monthly or semi-monthly.";
-  if (!validDateKey(payDate)) return "Choose a payment date.";
-
-  const supabase = createServiceClient();
-  if (!supabase) return "Payroll is unavailable right now.";
-
-  const saved = await supabase.from("payroll_cycles").insert({
-    kind: cycleText,
-    pay_date: payDate,
-    created_by: actorId,
-  });
-  if (saved.error) return "The pay cycle could not be added.";
-  return null;
-}
-
 export async function removePayCycle(actorId: string, cycleId: string): Promise<string | null> {
   const access = await readStaffAccess(actorId);
   if (access === "unavailable") return "Payroll is unavailable right now.";
@@ -199,6 +176,7 @@ export async function addPaymentDetail(
   purposeText: string,
   amountText: string,
   payDate: string,
+  cycleText: string,
 ): Promise<string | null> {
   const access = await readStaffAccess(actorId);
   if (access === "unavailable") return "Payroll is unavailable right now.";
@@ -208,9 +186,33 @@ export async function addPaymentDetail(
   const amount = parseAmount(amountText);
   if (amount === null || amount <= 0) return "Enter an amount in dollars, such as 150 or 150.00.";
   if (!validDateKey(payDate)) return "Choose a payment date.";
+  if (cycleText !== "monthly" && cycleText !== "semi-monthly") return "Choose monthly or semi-monthly.";
 
   const supabase = createServiceClient();
   if (!supabase) return "Payroll is unavailable right now.";
+
+  const existing = await supabase
+    .from("payroll_cycles")
+    .select("id")
+    .eq("kind", cycleText)
+    .eq("pay_date", payDate)
+    .limit(1);
+  if (existing.error) return "The pay cycle could not be set.";
+
+  let createdCycleId = "";
+  if (!existing.data?.length) {
+    const cycle = await supabase
+      .from("payroll_cycles")
+      .insert({
+        kind: cycleText,
+        pay_date: payDate,
+        created_by: actorId,
+      })
+      .select("id")
+      .single();
+    if (cycle.error || !cycle.data?.id) return "The pay cycle could not be set.";
+    createdCycleId = cycle.data.id;
+  }
 
   const saved = await supabase.from("payroll_details").insert({
     purpose,
@@ -218,7 +220,10 @@ export async function addPaymentDetail(
     pay_date: payDate,
     created_by: actorId,
   });
-  if (saved.error) return "The payment detail could not be added.";
+  if (saved.error) {
+    if (createdCycleId) await supabase.from("payroll_cycles").delete().eq("id", createdCycleId);
+    return "The payment detail could not be added.";
+  }
   return null;
 }
 

@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { addCycle, removeCycle, type WorkFormState } from "@/app/work/actions";
+import { removeCycle, type WorkFormState } from "@/app/work/actions";
+
 type CycleItem = {
   id: string;
   kind: "monthly" | "semi-monthly";
@@ -11,12 +12,10 @@ type CycleItem = {
 const initialState: WorkFormState = { error: "" };
 
 export function CycleForm({ cycles }: { cycles: CycleItem[] }) {
-  const [addState, addAction, addPending] = useActionState(addCycle, initialState);
-
   return (
     <div className="mt-6 grid gap-6">
       {cycles.length === 0 ? (
-        <p className="text-base leading-7 text-muted">No pay cycle yet.</p>
+        <p className="text-base leading-7 text-muted">No pay cycle yet. Add a detail to set one.</p>
       ) : (
         <ul className="flex list-none flex-col gap-4 p-0">
           {cycles.map((cycle) => (
@@ -37,37 +36,6 @@ export function CycleForm({ cycles }: { cycles: CycleItem[] }) {
           ))}
         </ul>
       )}
-
-      <form className="grid gap-4" action={addAction}>
-        <fieldset className="grid gap-3">
-          <legend className="text-sm font-medium text-ink">Add a pay cycle</legend>
-          <label className="flex items-start gap-3 text-base leading-7 text-ink">
-            <input type="radio" name="cycle" value="monthly" required className="mt-1.5" />
-            <span>Monthly</span>
-          </label>
-          <label className="flex items-start gap-3 text-base leading-7 text-ink">
-            <input type="radio" name="cycle" value="semi-monthly" required className="mt-1.5" />
-            <span>Semi-monthly</span>
-          </label>
-        </fieldset>
-        <label className="grid gap-2 text-sm font-medium text-ink">
-          Payment date
-          <input
-            type="date"
-            name="payDate"
-            required
-            className="min-h-11 w-full rounded-[var(--radius)] border border-border bg-surface px-3.5 py-2.5 text-base text-ink"
-          />
-        </label>
-        {addState.error ? (
-          <p role="alert" className="text-sm text-ink">
-            {addState.error}
-          </p>
-        ) : null}
-        <button type="submit" className="btn btn-primary w-full sm:w-auto" disabled={addPending}>
-          {addPending ? "Adding…" : "Add cycle"}
-        </button>
-      </form>
     </div>
   );
 }

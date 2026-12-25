@@ -40,6 +40,17 @@ export function DetailForm({ payDate }: { payDate: string }) {
           className="min-h-11 w-full rounded-[var(--radius)] border border-border bg-surface px-3.5 py-2.5 text-base text-ink"
         />
       </label>
+      <fieldset className="grid gap-3">
+        <legend className="text-sm font-medium text-ink">Pay cycle</legend>
+        <label className="flex items-start gap-3 text-base leading-7 text-ink">
+          <input type="radio" name="cycle" value="monthly" required className="mt-1.5" />
+          <span>Monthly</span>
+        </label>
+        <label className="flex items-start gap-3 text-base leading-7 text-ink">
+          <input type="radio" name="cycle" value="semi-monthly" required className="mt-1.5" />
+          <span>Semi-monthly</span>
+        </label>
+      </fieldset>
       {state.error ? (
         <p role="alert" className="text-sm text-ink">
           {state.error}
