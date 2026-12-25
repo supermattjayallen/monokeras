@@ -98,7 +98,7 @@ export default async function PayrollPage({
           </div>
         ) : null}
 
-        {payroll.kind === "ready" && payroll.cycles.length > 0 ? (
+        {payroll.kind === "ready" ? (
           <div className="mt-8 grid gap-4">
             {payroll.directoryError ? (
               <p className="text-base leading-7 text-muted" role="alert">
