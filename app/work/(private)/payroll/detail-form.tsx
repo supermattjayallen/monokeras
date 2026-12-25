@@ -43,6 +43,10 @@ export function DetailForm({ payDate }: { payDate: string }) {
       <fieldset className="grid gap-3">
         <legend className="text-sm font-medium text-ink">Pay cycle</legend>
         <label className="flex items-start gap-3 text-base leading-7 text-ink">
+          <input type="radio" name="cycle" value="one-time" required className="mt-1.5" />
+          <span>One time</span>
+        </label>
+        <label className="flex items-start gap-3 text-base leading-7 text-ink">
           <input type="radio" name="cycle" value="monthly" required className="mt-1.5" />
           <span>Monthly</span>
         </label>

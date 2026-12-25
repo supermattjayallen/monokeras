@@ -2,7 +2,7 @@ import { readStaffAccess } from "@/lib/staff/profile";
 import { createServiceClient } from "@/lib/supabase/service";
 import { loadDirectory } from "@/lib/work/directory";
 
-export type PayCycle = "monthly" | "semi-monthly";
+export type PayCycle = "monthly" | "semi-monthly" | "one-time";
 
 export type PayrollCycle = {
   id: string;
@@ -101,11 +101,12 @@ export async function loadPayroll(
   const details = await readDetails(supabase);
   if (!details) return { kind: "unavailable" };
 
-  if (cycles.length === 0) {
+  const repeating = cycles.filter((cycle) => cycle.kind !== "one-time");
+  if (repeating.length === 0) {
     return emptyReady(cycles, details, month, today, directoryError);
   }
 
-  const lines = await loadOwedLines(supabase, cycles);
+  const lines = await loadOwedLines(supabase, repeating);
   const chosen = await readChosenDates(supabase);
   if (!lines || !chosen) return { kind: "unavailable" };
 
@@ -186,7 +187,9 @@ export async function addPaymentDetail(
   const amount = parseAmount(amountText);
   if (amount === null || amount <= 0) return "Enter an amount in dollars, such as 150 or 150.00.";
   if (!validDateKey(payDate)) return "Choose a payment date.";
-  if (cycleText !== "monthly" && cycleText !== "semi-monthly") return "Choose monthly or semi-monthly.";
+  if (cycleText !== "monthly" && cycleText !== "semi-monthly" && cycleText !== "one-time") {
+    return "Choose one time, monthly, or semi-monthly.";
+  }
 
   const supabase = createServiceClient();
   if (!supabase) return "Payroll is unavailable right now.";
@@ -242,8 +245,9 @@ export async function savePaymentDate(
   if (!supabase) return "Payroll is unavailable right now.";
 
   const cycles = await readCycles(supabase);
-  if (!cycles || cycles.length === 0) return "Payroll is unavailable right now.";
-  const lines = await loadOwedLines(supabase, cycles);
+  const repeating = cycles?.filter((cycle) => cycle.kind !== "one-time") ?? [];
+  if (!cycles || repeating.length === 0) return "Payroll is unavailable right now.";
+  const lines = await loadOwedLines(supabase, repeating);
   if (!lines) return "Payroll is unavailable right now.";
   const line = lines.find((item) => item.id === paymentKey);
   if (!line) return "That payment is no longer unpaid.";
@@ -336,7 +340,10 @@ async function readCycles(supabase: Service): Promise<PayrollCycle[] | null> {
     if (!row || typeof row !== "object") continue;
     const record = row as Record<string, unknown>;
     const id = typeof record.id === "string" ? record.id : "";
-    const kind = record.kind === "monthly" || record.kind === "semi-monthly" ? record.kind : null;
+    const kind =
+      record.kind === "monthly" || record.kind === "semi-monthly" || record.kind === "one-time"
+        ? record.kind
+        : null;
     const payDateKey = typeof record.pay_date === "string" ? record.pay_date.slice(0, 10) : "";
     if (!id || !kind || !validDateKey(payDateKey)) continue;
     cycles.push({

@@ -5,7 +5,7 @@ import { removeCycle, type WorkFormState } from "@/app/work/actions";
 
 type CycleItem = {
   id: string;
-  kind: "monthly" | "semi-monthly";
+  kind: "monthly" | "semi-monthly" | "one-time";
   payDate: string;
 };
 
@@ -25,7 +25,7 @@ export function CycleForm({ cycles }: { cycles: CycleItem[] }) {
             >
               <div>
                 <p className="text-base font-medium text-ink">
-                  {cycle.kind === "monthly" ? "Monthly" : "Semi-monthly"}
+                  {cycle.kind === "one-time" ? "One time" : cycle.kind === "monthly" ? "Monthly" : "Semi-monthly"}
                 </p>
                 <p className="mt-1 font-mono text-xs uppercase tracking-[0.08em] text-accent">
                   Pay on {cycle.payDate}

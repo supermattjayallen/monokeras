@@ -72,9 +72,9 @@ export default async function PayrollPage({
           <div className="surface-card mt-12 p-6 sm:p-8">
             <h2 className="text-xl font-semibold tracking-[-0.03em] text-ink">Pay cycles</h2>
             <p className="mt-3 max-w-2xl text-base leading-7 text-muted">
-              Dates use Chicago time. Adding a detail sets the monthly or semi-monthly cycle
-              for that payment date. Remove deletes that cycle. You can still pick another date
-              for a payment.
+              Dates use Chicago time. Adding a detail sets one time, monthly, or semi-monthly
+              for that payment date. A one-time payment uses that date and does not repeat.
+              Remove deletes that cycle. You can still pick another date for a payment.
             </p>
             <CycleForm cycles={payroll.cycles} />
           </div>
